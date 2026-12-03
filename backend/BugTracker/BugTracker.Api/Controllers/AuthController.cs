@@ -62,15 +62,4 @@ public class AuthController : ControllerBase
             Role = user.Role
         };
     }
-
-    [Authorize]
-    [HttpGet("me")]
-    public async Task<ActionResult<UserResponse>> Me()
-    {
-        var id = User.GetUserId();
-        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id);
-        if (user == null) return Unauthorized();
-
-        return new UserResponse { Id = user.Id, Name = user.Name, Login = user.Login, Role = user.Role };
-    }
 }
