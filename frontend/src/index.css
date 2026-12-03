@@ -610,3 +610,56 @@ body {
 .software-table a {
   text-decoration: none;
 }
+
+.ticket-filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1.5fr;
+  gap: 18px;
+  margin-top: 24px;
+}
+
+.ticket-filter label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+
+.ticket-filter select,
+.ticket-filter input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #b8c0cc;
+  border-radius: 6px;
+  background-color: #fff;
+  color: #111827;
+  font: inherit;
+}
+
+.ticket-filters + .software-table-container,
+.ticket-filters + .software-empty {
+  margin-top: 24px;
+}
+
+@media (max-width: 800px) {
+  .ticket-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.tickets-table th:nth-child(1) {
+  width: 8%;
+}
+
+.tickets-table td:nth-child(1) {
+  white-space: nowrap;
+}
+
+.tickets-table th:nth-child(2) {
+  width: 30%;
+}
+
+.tickets-table th:nth-child(3) {
+  width: 17%;
+}
