@@ -145,7 +145,7 @@ export default function SoftwarePage() {
         setDeleteError('')
 
         try {
-            await deleteSoftware(deletingItem.id, user.id)
+            await deleteSoftware(deletingItem.id)
             setSoftwareList(softwareList.filter((item) => item.id !== deletingItem.id))
             deleteDialogRef.current.close()
         } catch (error) {

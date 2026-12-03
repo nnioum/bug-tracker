@@ -1,5 +1,14 @@
 import { API_URL } from './config.js'
 
+function getToken() {
+    try {
+        const saved = localStorage.getItem('bugtracker-user')
+        return saved ? JSON.parse(saved).token : null
+    } catch {
+        return null
+    }
+}
+
 async function readErrorMessage(response) {
     if (response.status >= 500) {
         return 'Ошибка сервера, попробуйте позже'
@@ -25,10 +34,16 @@ async function readErrorMessage(response) {
 export async function request(path, options = {}) {
     let response
 
+    const headers = { 'Content-Type': 'application/json' }
+    const token = getToken()
+    if (token) {
+        headers.Authorization = `Bearer ${token}`
+    }
+
     try {
         response = await fetch(`${API_URL}${path}`, {
             ...options,
-            headers: { 'Content-Type': 'application/json' },
+            headers,
         })
     } catch {
         throw new Error('Не удалось связаться с сервером')

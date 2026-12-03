@@ -12,6 +12,6 @@ export function updateSoftware(id, values) {
     return request(`/api/software/${id}`, { method: 'PUT', body: JSON.stringify(values) })
 }
 
-export function deleteSoftware(id, userId) {
-    return request(`/api/software/${id}?userId=${userId}`, { method: 'DELETE' })
+export function deleteSoftware(id) {
+    return request(`/api/software/${id}`, { method: 'DELETE' })
 }
