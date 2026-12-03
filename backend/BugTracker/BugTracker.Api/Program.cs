@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Serialization;
 using BugTracker.Api.Data;
+using BugTracker.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -38,6 +39,10 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<ISoftwareService, SoftwareService>();
+builder.Services.AddScoped<ITicketService, TicketService>();
+builder.Services.AddScoped<ITicketWorkflowService, TicketWorkflowService>();
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())

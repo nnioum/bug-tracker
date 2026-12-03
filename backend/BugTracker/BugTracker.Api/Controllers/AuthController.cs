@@ -1,13 +1,12 @@
-﻿using System.Security.Claims;
-using System.Text;
+﻿using BugTracker.Api.Auth;
 using BugTracker.Api.Data;
 using BugTracker.Api.Dtos;
 using BugTracker.Api.Models;
+using BugTracker.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.JsonWebTokens;
-using Microsoft.IdentityModel.Tokens;
 
 namespace BugTracker.Api.Controllers;
 
@@ -16,13 +15,13 @@ namespace BugTracker.Api.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly AppDbContext _db;
-    private readonly IConfiguration _config;
+    private readonly ITokenService _tokens;
     private readonly PasswordHasher<User> _hasher = new();
 
-    public AuthController(AppDbContext db, IConfiguration config)
+    public AuthController(AppDbContext db, ITokenService tokens)
     {
         _db = db;
-        _config = config;
+        _tokens = tokens;
     }
 
     [HttpPost("register")]
@@ -57,32 +56,21 @@ public class AuthController : ControllerBase
 
         return new LoginResponse
         {
-            Token = CreateToken(user),
+            Token = _tokens.Create(user),
             UserId = user.Id,
             Name = user.Name,
             Role = user.Role
         };
     }
 
-    private string CreateToken(User user)
+    [Authorize]
+    [HttpGet("me")]
+    public async Task<ActionResult<UserResponse>> Me()
     {
-        var jwt = _config.GetSection("Jwt");
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt["Key"]!));
+        var id = User.GetUserId();
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id);
+        if (user == null) return Unauthorized();
 
-        var descriptor = new SecurityTokenDescriptor
-        {
-            Subject = new ClaimsIdentity(new[]
-            {
-                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-                new Claim(ClaimTypes.Name, user.Name),
-                new Claim(ClaimTypes.Role, user.Role.ToString())
-            }),
-            Issuer = jwt["Issuer"],
-            Audience = jwt["Audience"],
-            Expires = DateTime.UtcNow.AddMinutes(int.Parse(jwt["ExpireMinutes"]!)),
-            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256)
-        };
-
-        return new JsonWebTokenHandler().CreateToken(descriptor);
+        return new UserResponse { Id = user.Id, Name = user.Name, Login = user.Login, Role = user.Role };
     }
 }
