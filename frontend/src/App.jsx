@@ -5,6 +5,7 @@ import LoginPage from './pages/LoginPage.jsx'
 import SoftwarePage from './pages/SoftwarePage.jsx'
 import TicketsPage from './pages/TicketsPage.jsx'
 import TicketDetailsPage from './pages/TicketDetailsPage.jsx'
+import TicketsPage from './pages/TicketsPage.jsx'
 
 function AppContent() {
   const { user, logout } = useAuth()
