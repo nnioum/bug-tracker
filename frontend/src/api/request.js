@@ -1,0 +1,48 @@
+import { API_URL } from './config.js'
+
+async function readErrorMessage(response) {
+    if (response.status >= 500) {
+        return 'Ошибка сервера, попробуйте позже'
+    }
+
+    const text = await response.text()
+
+    try {
+        const data = JSON.parse(text)
+
+        if (typeof data === 'string') {
+            return data
+        }
+        if (data?.errors) {
+            return Object.values(data.errors).flat()[0]
+        }
+        return data?.title || text
+    } catch {
+        return text || 'Не удалось выполнить запрос'
+    }
+}
+
+export async function request(path, options = {}) {
+    let response
+
+    try {
+        response = await fetch(`${API_URL}${path}`, {
+            ...options,
+            headers: { 'Content-Type': 'application/json' },
+        })
+    } catch {
+        throw new Error('Не удалось связаться с сервером')
+    }
+
+    if (!response.ok) {
+        const error = new Error(await readErrorMessage(response))
+        error.status = response.status
+        throw error
+    }
+
+    if (response.status === 204) {
+        return null
+    }
+
+    return response.json()
+}
