@@ -520,3 +520,7 @@ body {
     padding: 20px;
   }
 }
+
+.software-empty .plan-button {
+  margin-top: 16px;
+}

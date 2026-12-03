@@ -1,35 +1,69 @@
-const softwareList = [
-    {
-        id: 1,
-        name: 'Интернет-магазин',
-        version: '1.4.0',
-        repository: 'https://gitlab.com/team/shop',
-    },
-    {
-        id: 2,
-        name: 'Мобильное приложение',
-        version: '0.9.2',
-        repository: 'https://gitlab.com/team/mobile',
-    },
-    {
-        id: 3,
-        name: 'Сайт кафедры',
-        version: '2.1.0',
-        repository: 'https://github.com/team/site',
-    },
-]
+import { useEffect, useState } from 'react'
+import { getSoftwareList } from '../api/software.js'
 
 export default function SoftwarePage() {
+    const [softwareList, setSoftwareList] = useState([])
+    const [status, setStatus] = useState('loading')
+    const [loadError, setLoadError] = useState('')
+    const [reloadKey, setReloadKey] = useState(0)
+
+    useEffect(() => {
+        let ignore = false
+
+        getSoftwareList()
+            .then((items) => {
+                if (ignore) {
+                    return
+                }
+                setSoftwareList([...items].sort((a, b) => a.id - b.id))
+                setStatus('ready')
+            })
+            .catch((error) => {
+                if (ignore) {
+                    return
+                }
+                setLoadError(error.message)
+                setStatus('error')
+            })
+
+        return () => {
+            ignore = true
+        }
+    }, [reloadKey])
+
+    function retryLoad() {
+        setStatus('loading')
+        setReloadKey(reloadKey + 1)
+    }
+
     return (
         <>
             <h1>Программное обеспечение</h1>
 
-            {softwareList.length === 0 ? (
+            {status === 'loading' && (
+                <div className="software-empty">
+                    <p>Загрузка…</p>
+                </div>
+            )}
+
+            {status === 'error' && (
+                <div className="software-empty">
+                    <p>Не удалось загрузить список ПО</p>
+                    <p>{loadError}</p>
+                    <button type="button" className="plan-button" onClick={retryLoad}>
+                        Повторить
+                    </button>
+                </div>
+            )}
+
+            {status === 'ready' && softwareList.length === 0 && (
                 <div className="software-empty">
                     <p>ПО пока нет</p>
                     <p>Добавьте первое ПО, чтобы можно было создавать тикеты</p>
                 </div>
-            ) : (
+            )}
+
+            {status === 'ready' && softwareList.length > 0 && (
                 <div className="software-table-container">
                     <table className="software-table">
                         <thead>
@@ -40,14 +74,18 @@ export default function SoftwarePage() {
                             </tr>
                         </thead>
                         <tbody>
-                            {softwareList.map((software) => (
-                                <tr key={software.id}>
-                                    <td>{software.name}</td>
-                                    <td>{software.version}</td>
+                            {softwareList.map((item) => (
+                                <tr key={item.id}>
+                                    <td>{item.name}</td>
+                                    <td>{item.version}</td>
                                     <td>
-                                        <a href={software.repository}>
-                                            {software.repository.replace('https://', '')}
-                                        </a>
+                                        {item.repositoryUrl ? (
+                                            <a href={item.repositoryUrl}>
+                                                {item.repositoryUrl.replace(/^https?:\/\//, '')}
+                                            </a>
+                                        ) : (
+                                            '—'
+                                        )}
                                     </td>
                                 </tr>
                             ))}
