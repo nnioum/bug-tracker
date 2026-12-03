@@ -524,3 +524,89 @@ body {
 .software-empty .plan-button {
   margin-top: 16px;
 }
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.primary-button {
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 6px;
+  background-color: #1f2937;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.row-button {
+  min-height: 44px;
+  padding: 10px 20px;
+  border: 1px solid #b8c0cc;
+  border-radius: 6px;
+  background-color: #fff;
+  color: #111827;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.row-button-danger {
+  border-color: #dc2626;
+  color: #dc2626;
+}
+
+.dialog-text {
+  margin: 0;
+  color: #374151;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.plan-button-danger {
+  border-color: #dc2626;
+  color: #dc2626;
+}
+
+.plan-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.software-table a {
+  text-decoration: none;
+}
+
+.software-table th:nth-child(1) {
+  width: 31%;
+}
+
+.software-table th:nth-child(2) {
+  width: 12%;
+}
+
+.software-table .software-actions-cell {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.software-table .row-actions {
+  flex-wrap: nowrap;
+}
+
+.software-table a {
+  text-decoration: none;
+}
