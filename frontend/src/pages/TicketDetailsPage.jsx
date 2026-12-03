@@ -31,7 +31,8 @@ const statusLabels = {
     Planned: 'Запланирован',
     InProgress: 'В работе',
     Rework: 'На доработке',
-    InReview: 'На проверке'
+    InReview: 'На проверке',
+    Closed: 'Закрыт',
 }
 
 function loadDemoTicket() {
@@ -52,6 +53,8 @@ export default function TicketDetailsPage() {
     const planFormRef = useRef(null)
     const [fixError, setFixError] = useState('')
     const fixDialogRef = useRef(null)
+    const reviewDialogRef = useRef(null)
+    const [reviewError, setReviewError] = useState('')
 
     if (ticketId !== String(demoTicket.id)) {
         return (
@@ -65,6 +68,7 @@ export default function TicketDetailsPage() {
     const canPlan = user?.role === 'TeamLead' && ticket.status === 'New'
     const canStart = user?.role === 'Developer' && user.name === ticket.assigneeName && ['Planned', 'Rework'].includes(ticket.status)
     const canFix = user?.role === 'Developer' && user.name === ticket.assigneeName && ticket.status === 'InProgress'
+    const canReview = user?.role === 'Tester' && ticket.status === 'InReview'
 
     const formattedDeadline = ticket.deadline ? ticket.deadline.split('-').reverse().join('.') : '—'
 
@@ -77,6 +81,10 @@ export default function TicketDetailsPage() {
         ['Релиз исправления', ticket.fixRelease || '-'],
         ['Коммиты / MR', ticket.commits?.join(', ') || '-'],
     ]
+
+    if (ticket.status === 'Rework' && ticket.reviewResult) {
+        details.push(['Причина возврата', ticket.reviewResult])
+    }
 
     function saveDemoTicket(nextTicket) {
         setTicket(nextTicket)
@@ -171,6 +179,36 @@ export default function TicketDetailsPage() {
         fixDialogRef.current.close()
     }
 
+    function openReviewDialog() {
+        if (!canReview) return
+
+        setReviewError('')
+        reviewDialogRef.current.querySelector('form').reset()
+        reviewDialogRef.current.showModal()
+    }
+
+    function handleReturnTicket(event) {
+        event.preventDefault()
+        if (!canReview) return
+
+        const fields = new FormData(event.currentTarget)
+        const reviewResult = fields.get('reviewResult').trim()
+
+        if (!reviewResult) {
+            setReviewError('Укажи причину возврата')
+            return
+        }
+
+        reviewDialogRef.current.close()
+        saveDemoTicket({ ...ticket, reviewResult, status: 'Rework' })
+    }
+
+    function handleCloseTicket() {
+        if (!canReview) return
+
+        saveDemoTicket({ ...ticket, reviewResult: '', status: 'Closed' })
+    }
+
     return (
         <article className="ticket-card">
             <header className="ticket-card-header">
@@ -249,6 +287,21 @@ export default function TicketDetailsPage() {
                                 Зафиксировать исправление
                             </button>
                         </div>
+                    )}
+
+                    {canReview && (
+                        <>
+                            <div className="ticket-summary-actions">
+                                <button type="button" className="plan-button" onClick={handleCloseTicket}>
+                                    Закрыть тикет
+                                </button>
+                            </div>
+                            <div className="ticket-summary-actions">
+                                <button type="button" className="plan-button" onClick={openReviewDialog}>
+                                    Вернуть на доработку
+                                </button>
+                            </div>
+                        </>
                     )}
                 </aside>
             </div>
@@ -352,6 +405,35 @@ export default function TicketDetailsPage() {
 
                         <button type="submit" className="plan-button plan-button-primary">
                             Сохранить
+                        </button>
+                    </div>
+                </form>
+            </dialog>
+
+            <dialog ref={reviewDialogRef} className="plan-dialog" aria-labelledby="review-dialog-title">
+                <form onSubmit={handleReturnTicket} noValidate>
+                    <h2 id="review-dialog-title">Вернуть на доработку</h2>
+
+                    <label className="plan-field">
+                        Причина возврата
+                        <textarea
+                            name="reviewResult"
+                            rows={3}
+                            maxLength={2000}
+                            required
+                            aria-invalid={Boolean(reviewError)}
+                            aria-describedby={reviewError ? 'review-error' : undefined}
+                        />
+                    </label>
+
+                    {reviewError && <p id="review-error" className="plan-error" role="alert">{reviewError}</p>}
+
+                    <div className="plan-dialog-actions">
+                        <button type="button" className="plan-button" onClick={() => reviewDialogRef.current.close()}>
+                            Отмена
+                        </button>
+                        <button type="submit" className="plan-button plan-button-primary">
+                            Вернуть на доработку
                         </button>
                     </div>
                 </form>
