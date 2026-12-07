@@ -30,7 +30,7 @@ public class AttachmentsController : ControllerBase
     [HttpGet("api/attachments/{id}")]
     public async Task<ActionResult> Download(int id)
     {
-        var result = await _service.GetFileAsync(id);
+        var result = await _service.GetFileAsync(id, User.GetUserId());
         if (result.Status != ResultStatus.Ok) return this.ToActionResult(result).Result!;
 
         var file = result.Value!;

@@ -23,7 +23,10 @@ public class AttachmentService : IAttachmentService
 
     public async Task<Result<AttachmentResponse>> UploadAsync(int ticketId, IFormFile file, int userId)
     {
-        var ticket = await _db.Tickets.FirstOrDefaultAsync(t => t.Id == ticketId);
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        if (user == null) return Result<AttachmentResponse>.Fail(ResultStatus.NotFound, "Тикет не найден");
+
+        var ticket = await _db.Tickets.VisibleTo(user).FirstOrDefaultAsync(t => t.Id == ticketId);
         if (ticket == null) return Result<AttachmentResponse>.Fail(ResultStatus.NotFound, "Тикет не найден");
 
         if (ticket.CreatedById != userId)
@@ -56,8 +59,18 @@ public class AttachmentService : IAttachmentService
         return Result<AttachmentResponse>.Ok(ToResponse(attachment));
     }
 
-    public async Task<Result<AttachmentFile>> GetFileAsync(int id)
+    public async Task<Result<AttachmentFile>> GetFileAsync(int id, int userId)
     {
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        if (user == null) return Result<AttachmentFile>.Fail(ResultStatus.NotFound, "Вложение не найдено");
+
+        var ticketId = await _db.Attachments
+            .Where(a => a.Id == id)
+            .Select(a => (int?)a.TicketId)
+            .FirstOrDefaultAsync();
+        if (ticketId == null || !await _db.Tickets.VisibleTo(user).AnyAsync(t => t.Id == ticketId.Value))
+            return Result<AttachmentFile>.Fail(ResultStatus.NotFound, "Вложение не найдено");
+
         var attachment = await _db.Attachments.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id);
         if (attachment == null)
             return Result<AttachmentFile>.Fail(ResultStatus.NotFound, "Вложение не найдено");
@@ -67,8 +80,12 @@ public class AttachmentService : IAttachmentService
 
     public async Task<Result<bool>> DeleteAsync(int id, int userId)
     {
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        if (user == null) return Result<bool>.Fail(ResultStatus.NotFound);
+
         var attachment = await _db.Attachments.Include(a => a.Ticket).FirstOrDefaultAsync(a => a.Id == id);
-        if (attachment == null) return Result<bool>.Fail(ResultStatus.NotFound);
+        if (attachment == null || !await _db.Tickets.VisibleTo(user).AnyAsync(t => t.Id == attachment.TicketId))
+            return Result<bool>.Fail(ResultStatus.NotFound);
 
         if (attachment.Ticket!.CreatedById != userId)
             return Result<bool>.Fail(ResultStatus.Forbidden, "Удалять вложения может только автор тикета");

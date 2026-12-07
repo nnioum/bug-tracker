@@ -74,3 +74,36 @@ Authorization: Bearer {{testerToken}}
 ### A11. Скачать удалённое. Ожидаем 404
 GET {{host}}/api/attachments/{{attachmentId}}
 Authorization: Bearer {{testerToken}}
+
+### M1. Список участников ПО (тимлид). Ожидаем 200
+GET {{host}}/api/software/{{softwareId}}/members
+Authorization: Bearer {{leadToken}}
+
+### M2. Id разработчика dev2
+GET {{host}}/api/users?role=Developer
+Authorization: Bearer {{leadToken}}
+
+> {% client.global.set("devId", response.body[0].id); %}
+
+### M3. Добавить участника. Ожидаем 201, повторно 409
+POST {{host}}/api/software/{{softwareId}}/members
+Authorization: Bearer {{leadToken}}
+Content-Type: application/json
+
+{ "userId": {{devId}} }
+
+### M4. Тестировщик пытается открыть список участников. Ожидаем 403
+GET {{host}}/api/software/{{softwareId}}/members
+Authorization: Bearer {{testerToken}}
+
+### M5. Убрать участника. Ожидаем 204 (409, если есть незакрытые тикеты)
+DELETE {{host}}/api/software/{{softwareId}}/members/{{devId}}
+Authorization: Bearer {{leadToken}}
+
+### M6. Тимлид убирает сам себя. Ожидаем 409
+DELETE {{host}}/api/software/{{softwareId}}/members/{{leadId}}
+Authorization: Bearer {{leadToken}}
+
+### M7. Чужой тикет. Ожидаем 404
+GET {{host}}/api/tickets/{{ticketId}}
+Authorization: Bearer {{devToken}}

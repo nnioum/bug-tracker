@@ -9,4 +9,5 @@ public class Software
     public string? Description { get; set; }
 
     public List<Ticket> Tickets { get; set; } = new();
+    public List<SoftwareMember> Members { get; set; } = new();
 }

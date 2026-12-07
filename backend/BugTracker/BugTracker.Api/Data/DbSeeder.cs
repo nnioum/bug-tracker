@@ -28,5 +28,25 @@ public static class DbSeeder
         }
 
         await db.SaveChangesAsync();
+
+        var testLogins = testUsers.Select(u => u.Login).ToList();
+        var testUserIds = await db.Users
+            .Where(u => testLogins.Contains(u.Login))
+            .Select(u => u.Id)
+            .ToListAsync();
+        var softwareIds = await db.Softwares
+            .Where(s => !s.Members.Any())
+            .Select(s => s.Id)
+            .ToListAsync();
+
+        foreach (var softwareId in softwareIds)
+        {
+            foreach (var userId in testUserIds)
+            {
+                db.SoftwareMembers.Add(new SoftwareMember { SoftwareId = softwareId, UserId = userId });
+            }
+        }
+
+        await db.SaveChangesAsync();
     }
 }

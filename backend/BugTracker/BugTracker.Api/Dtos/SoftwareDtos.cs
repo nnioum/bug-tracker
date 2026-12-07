@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using BugTracker.Api.Models;
 
 namespace BugTracker.Api.Dtos;
 
@@ -17,4 +18,17 @@ public class SoftwareResponse
     public string Version { get; set; } = string.Empty;
     public string? RepositoryUrl { get; set; }
     public string? Description { get; set; }
+}
+
+public class SoftwareMemberRequest
+{
+    [Range(1, int.MaxValue)] public int UserId { get; set; }
+}
+
+public class SoftwareMemberResponse
+{
+    public int UserId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Login { get; set; } = string.Empty;
+    public Role Role { get; set; }
 }
