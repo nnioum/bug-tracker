@@ -32,8 +32,7 @@ public class TicketWorkflowService : ITicketWorkflowService
         ticket.Status = TicketStatus.Planned;
 
         AddNotification(NotificationType.Assigned, assignee.Id, ticket.Id);
-        await _db.SaveChangesAsync();
-        return Result<bool>.Ok(true);
+        return await SaveAsync();
     }
 
     public async Task<Result<bool>> StartAsync(int id, int userId)
@@ -42,8 +41,7 @@ public class TicketWorkflowService : ITicketWorkflowService
         if (error != null) return error;
 
         ticket!.Status = TicketStatus.InProgress;
-        await _db.SaveChangesAsync();
-        return Result<bool>.Ok(true);
+        return await SaveAsync();
     }
 
     public async Task<Result<bool>> FixAsync(int id, int userId, TicketFixRequest request)
@@ -59,8 +57,7 @@ public class TicketWorkflowService : ITicketWorkflowService
         ticket.Status = TicketStatus.InReview;
 
         AddNotification(NotificationType.FixReady, ticket.CreatedById, ticket.Id);
-        await _db.SaveChangesAsync();
-        return Result<bool>.Ok(true);
+        return await SaveAsync();
     }
 
     public async Task<Result<bool>> ReturnToReworkAsync(int id, int userId, TicketReviewRequest request)
@@ -73,8 +70,7 @@ public class TicketWorkflowService : ITicketWorkflowService
 
         if (ticket.AssigneeId != null)
             AddNotification(NotificationType.ReturnedToRework, ticket.AssigneeId.Value, ticket.Id);
-        await _db.SaveChangesAsync();
-        return Result<bool>.Ok(true);
+        return await SaveAsync();
     }
 
     public async Task<Result<bool>> CloseAsync(int id, int userId, TicketCloseRequest request)
@@ -84,12 +80,24 @@ public class TicketWorkflowService : ITicketWorkflowService
 
         ticket!.ReviewResult = request.ReviewResult;
         ticket.Status = TicketStatus.Closed;
-        await _db.SaveChangesAsync();
-        return Result<bool>.Ok(true);
+        return await SaveAsync();
     }
 
     private static Result<bool> Fail(ResultStatus status, string? message = null)
         => Result<bool>.Fail(status, message);
+
+    private async Task<Result<bool>> SaveAsync()
+    {
+        try
+        {
+            await _db.SaveChangesAsync();
+            return Result<bool>.Ok(true);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Fail(ResultStatus.Conflict, "Тикет уже изменён другим пользователем. Обновите страницу и повторите действие");
+        }
+    }
 
     private async Task<(Ticket? ticket, Result<bool>? error)> Prepare(
         int id, int userId, Role role, params TicketStatus[] allowedStatuses)

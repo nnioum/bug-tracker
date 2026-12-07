@@ -18,5 +18,9 @@ public class AppDbContext: DbContext
         modelBuilder.Entity<Software>()
             .HasIndex(s => s.Name)
             .IsUnique();
+
+        modelBuilder.Entity<Ticket>()
+            .Property(t => t.Version)
+            .IsRowVersion();
     }
 }

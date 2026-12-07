@@ -9,6 +9,9 @@ using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 var jwt = builder.Configuration.GetSection("Jwt");
+var jwtKey = jwt["Key"];
+if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey.Length < 32)
+    throw new InvalidOperationException("Не задан секретный ключ JWT. Задайте переменную окружения Jwt__Key (минимум 32 символа), см. README.");
 
 builder.Services.AddOpenApi();
 builder.Services.AddControllers()
@@ -34,7 +37,7 @@ builder.Services
             ValidAudience = jwt["Audience"],
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt["Key"]!))
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
         };
     });
 
@@ -43,6 +46,7 @@ builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<ISoftwareService, SoftwareService>();
 builder.Services.AddScoped<ITicketService, TicketService>();
 builder.Services.AddScoped<ITicketWorkflowService, TicketWorkflowService>();
+builder.Services.AddScoped<IAttachmentService, AttachmentService>();
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -59,7 +63,6 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference(); 
 }
 
-app.UseHttpsRedirection();
 app.UseHttpsRedirection();
 app.UseCors("Frontend");
 app.UseAuthentication();

@@ -30,7 +30,6 @@ public class SoftwareController : ControllerBase
         return this.ToActionResult(await _service.GetByIdAsync(id));
     }
 
-    // ПО создаёт и меняет только тимлид
     [Authorize(Roles = "TeamLead")]
     [HttpPost]
     public async Task<ActionResult<SoftwareResponse>> Create(SoftwareRequest request)
@@ -47,6 +46,7 @@ public class SoftwareController : ControllerBase
         return this.ToActionResult(await _service.UpdateAsync(id, request));
     }
 
+    [Authorize(Roles = "TeamLead")]
     [HttpDelete("{id}")]
     public async Task<ActionResult> Delete(int id)
     {

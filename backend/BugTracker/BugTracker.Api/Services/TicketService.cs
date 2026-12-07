@@ -54,7 +54,7 @@ public class TicketService : ITicketService
     {
         var ticket = await LoadFull().AsNoTracking().FirstOrDefaultAsync(t => t.Id == id);
         if (ticket == null) return Result<TicketResponse>.Fail(ResultStatus.NotFound);
-        return Result<TicketResponse>.Ok(ToResponse(ticket));
+        return Result<TicketResponse>.Ok(ToResponse(ticket, await GetAttachmentsAsync(id)));
     }
 
     public async Task<Result<TicketResponse>> CreateAsync(TicketCreateRequest request, int userId)
@@ -92,22 +92,34 @@ public class TicketService : ITicketService
         await _db.SaveChangesAsync();
 
         var created = await LoadFull().AsNoTracking().FirstAsync(t => t.Id == ticket.Id);
-        return Result<TicketResponse>.Ok(ToResponse(created));
+        return Result<TicketResponse>.Ok(ToResponse(created, new List<AttachmentResponse>()));
     }
 
-    public async Task<Result<TicketResponse>> UpdateAsync(int id, TicketUpdateRequest request)
+    public async Task<Result<TicketResponse>> UpdateAsync(int id, TicketUpdateRequest request, int userId)
     {
         var ticket = await _db.Tickets.FirstOrDefaultAsync(t => t.Id == id);
         if (ticket == null) return Result<TicketResponse>.Fail(ResultStatus.NotFound);
+
+        if (ticket.CreatedById != userId)
+            return Result<TicketResponse>.Fail(ResultStatus.Forbidden, "Редактировать тикет может только его автор");
+        if (ticket.Status != TicketStatus.New)
+            return Result<TicketResponse>.Fail(ResultStatus.Conflict, "Редактировать можно только тикет в статусе «Новый»");
 
         ticket.Title = request.Title;
         ticket.Description = request.Description;
         ticket.StepsToReproduce = request.StepsToReproduce;
         ticket.Priority = request.Priority;
-        await _db.SaveChangesAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result<TicketResponse>.Fail(ResultStatus.Conflict, "Тикет уже изменён другим пользователем. Обновите страницу и повторите действие");
+        }
 
         var updated = await LoadFull().AsNoTracking().FirstAsync(t => t.Id == id);
-        return Result<TicketResponse>.Ok(ToResponse(updated));
+        return Result<TicketResponse>.Ok(ToResponse(updated, await GetAttachmentsAsync(id)));
     }
 
     public async Task<Result<bool>> DeleteAsync(int id, int userId)
@@ -124,7 +136,14 @@ public class TicketService : ITicketService
             return Result<bool>.Fail(ResultStatus.Conflict, "Удалить можно только тикет в статусе «Новый»");
 
         _db.Tickets.Remove(ticket);
-        await _db.SaveChangesAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result<bool>.Fail(ResultStatus.Conflict, "Тикет уже изменён другим пользователем. Обновите страницу и повторите действие");
+        }
         return Result<bool>.Ok(true);
     }
 
@@ -133,11 +152,20 @@ public class TicketService : ITicketService
         return _db.Tickets
             .Include(t => t.Software)
             .Include(t => t.CreatedBy)
-            .Include(t => t.Assignee)
-            .Include(t => t.Attachments);
+            .Include(t => t.Assignee);
     }
 
-    private static TicketResponse ToResponse(Ticket t) => new()
+    private Task<List<AttachmentResponse>> GetAttachmentsAsync(int ticketId)
+    {
+        return _db.Attachments
+            .AsNoTracking()
+            .Where(a => a.TicketId == ticketId)
+            .OrderBy(a => a.Id)
+            .Select(a => new AttachmentResponse { Id = a.Id, FileName = a.FileName, TicketId = a.TicketId })
+            .ToListAsync();
+    }
+
+    private static TicketResponse ToResponse(Ticket t, List<AttachmentResponse> attachments) => new()
     {
         Id = t.Id,
         Title = t.Title,
@@ -160,11 +188,6 @@ public class TicketService : ITicketService
             : t.FixCommitsUrl.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList(),
         FixComment = t.FixComment,
         ReviewResult = t.ReviewResult,
-        Attachments = t.Attachments.Select(a => new AttachmentResponse
-        {
-            Id = a.Id,
-            FileName = a.FileName,
-            TicketId = a.TicketId
-        }).ToList()
+        Attachments = attachments
     };
 }
