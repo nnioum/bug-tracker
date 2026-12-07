@@ -114,6 +114,21 @@ namespace BugTracker.Api.Migrations
                     b.ToTable("Softwares");
                 });
 
+            modelBuilder.Entity("BugTracker.Api.Models.SoftwareMember", b =>
+                {
+                    b.Property<int>("SoftwareId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("SoftwareId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("SoftwareMembers");
+                });
+
             modelBuilder.Entity("BugTracker.Api.Models.Ticket", b =>
                 {
                     b.Property<int>("Id")
@@ -244,6 +259,25 @@ namespace BugTracker.Api.Migrations
                     b.Navigation("Ticket");
                 });
 
+            modelBuilder.Entity("BugTracker.Api.Models.SoftwareMember", b =>
+                {
+                    b.HasOne("BugTracker.Api.Models.Software", "Software")
+                        .WithMany("Members")
+                        .HasForeignKey("SoftwareId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BugTracker.Api.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Software");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("BugTracker.Api.Models.Ticket", b =>
                 {
                     b.HasOne("BugTracker.Api.Models.User", "Assignee")
@@ -271,6 +305,8 @@ namespace BugTracker.Api.Migrations
 
             modelBuilder.Entity("BugTracker.Api.Models.Software", b =>
                 {
+                    b.Navigation("Members");
+
                     b.Navigation("Tickets");
                 });
 
