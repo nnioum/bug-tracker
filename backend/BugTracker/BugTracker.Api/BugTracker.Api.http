@@ -1,166 +1,76 @@
 @host = http://localhost:5100
-
-###
-POST {{host}}/api/software
-Content-Type: application/json
-
-{
-  "name": "Тестовый проект",
-  "version": "1.0",
-  "repositoryUrl": "https://github.com/example/test",
-  "description": "Первое ПО для проверки"
-}
-
-### 
-GET {{host}}/api/software
-Accept: application/json
-
-### 
-GET {{host}}/api/software/1
-Accept: application/json
-
-### 
-PUT {{host}}/api/software/1
-Content-Type: application/json
-
-{
-  "name": "Тестовый проект (изменён)",
-  "version": "1.1",
-  "repositoryUrl": "https://github.com/example/test",
-  "description": "Описание изменено"
-}
-
-### 
-
-
-GET {{host}}/api/users
-Accept: application/json
-
-###
-GET {{host}}/api/users?role=Developer
-Accept: application/json
-
-### 
-GET {{host}}/api/users/1
-Accept: application/json
-
-### 
-
-POST {{host}}/api/tickets?createdById=1
-Content-Type: application/json
-
-{
-  "title": "Не работает вход",
-  "description": "После ввода пароля страница не открывается",
-  "stepsToReproduce": "1. Открыть страницу входа 2. Ввести данные 3. Нажать Войти",
-  "priority": 1,
-  "softwareId": 1
-}
-
-### 
-GET {{host}}/api/tickets
-Accept: application/json
-
-### 
-GET {{host}}/api/tickets?status=New&softwareId=1&search=вход
-Accept: application/json
-
-### 
-GET {{host}}/api/tickets/1
-Accept: application/json
-
-### 
-PUT {{host}}/api/tickets/1
-Content-Type: application/json
-
-{
-  "title": "Не работает вход (уточнено)",
-  "description": "После ввода пароля страница остаётся белой",
-  "stepsToReproduce": "1. Открыть страницу входа 2. Ввести данные 3. Нажать Войти",
-  "priority": 0
-}
-
-### 
-POST {{host}}/api/tickets?createdById=1
-Content-Type: application/json
-
-{
-  "title": "Тест",
-  "description": "Тест",
-  "priority": 1,
-  "softwareId": 999
-}
-
-### 
-GET {{host}}/api/tickets/999
-Accept: application/json
-
-
-### 
-GET {{host}}/api/notifications?recipientId=1
-Accept: application/json
-
-### 
-GET {{host}}/api/notifications/unread-count?recipientId=1
-Accept: application/json
-
-### 
-PUT {{host}}/api/notifications/1/read
-
-### 
-
-### 
-DELETE {{host}}/api/tickets/1
-
-###
-DELETE {{host}}/api/software/1
-
-###
-POST {{host}}/api/auth/register
-Content-Type: application/json
-
-{
-  "name": "Тимлид Т.",
-  "login": "lead",
-  "password": "1234",
-  "role": "TeamLead"
-}
-
-### 
-POST {{host}}/api/auth/register
-Content-Type: application/json
-
-{
-  "name": "Тестировщик А.",
-  "login": "tester",
-  "password": "1234",
-  "role": "Tester"
-}
-
-### 
-POST {{host}}/api/auth/register
-Content-Type: application/json
-
-{
-  "name": "Иванов И.",
-  "login": "dev",
-  "password": "1234",
-  "role": "Developer"
-}
-
-### 
+### A1. Войти тестировщиком
 POST {{host}}/api/auth/login
 Content-Type: application/json
 
-{
-  "login": "lead",
-  "password": "1234"
-}
+{ "login": "tester", "password": "1234" }
 
-> {%
-    client.global.set("token", response.body.token);
-%}
+> {% client.global.set("testerToken", response.body.token); %}
 
-###
-GET {{host}}/api/tickets
-Authorization: Bearer {{token}}
+### A2. Войти тимлидом
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "login": "lead", "password": "1234" }
+
+> {% client.global.set("leadToken", response.body.token); %}
+
+### A3. Взять Id существующего ПО (берём первое в списке)
+GET {{host}}/api/software
+Authorization: Bearer {{leadToken}}
+
+> {% client.global.set("softwareId", response.body[0].id); %}
+
+### A4. Создать тикет. Ожидаем 201
+POST {{host}}/api/tickets
+Authorization: Bearer {{testerToken}}
+Content-Type: application/json
+
+{ "title": "Проверка вложений", "description": "Тикет для теста", "priority": "High", "softwareId": {{softwareId}} }
+
+> {% client.global.set("ticketId", response.body.id); %}
+
+### A5. Загрузить вложение. Ожидаем 201, в теле id и fileName "log.txt"
+POST {{host}}/api/tickets/{{ticketId}}/attachments
+Authorization: Bearer {{testerToken}}
+Content-Type: multipart/form-data; boundary=B
+
+--B
+Content-Disposition: form-data; name="file"; filename="log.txt"
+Content-Type: text/plain
+
+error at line 42
+--B--
+
+> {% client.global.set("attachmentId", response.body.id); %}
+
+### A6. Скачать вложение. Ожидаем 200 и текст "error at line 42"
+GET {{host}}/api/attachments/{{attachmentId}}
+Authorization: Bearer {{testerToken}}
+
+### A7. Карточка тикета. Ожидаем 200, в "attachments" есть log.txt (без содержимого)
+GET {{host}}/api/tickets/{{ticketId}}
+Authorization: Bearer {{testerToken}}
+
+### A8. Запрещённое расширение. Ожидаем 400
+POST {{host}}/api/tickets/{{ticketId}}/attachments
+Authorization: Bearer {{testerToken}}
+Content-Type: multipart/form-data; boundary=B
+
+--B
+Content-Disposition: form-data; name="file"; filename="virus.exe"
+Content-Type: application/octet-stream
+
+x
+--B--
+
+### A9. Без токена. Ожидаем 401
+GET {{host}}/api/attachments/{{attachmentId}}
+
+### A10. Удалить вложение. Ожидаем 204
+DELETE {{host}}/api/attachments/{{attachmentId}}
+Authorization: Bearer {{testerToken}}
+
+### A11. Скачать удалённое. Ожидаем 404
+GET {{host}}/api/attachments/{{attachmentId}}
+Authorization: Bearer {{testerToken}}

@@ -29,4 +29,6 @@ public class Ticket
     public string? ReviewResult { get; set; }
 
     public List<Attachment> Attachments { get; set; } = new();
+
+    public uint Version { get; set; }
 }

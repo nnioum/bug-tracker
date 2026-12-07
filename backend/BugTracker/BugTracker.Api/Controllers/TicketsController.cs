@@ -43,9 +43,10 @@ public class TicketsController : ControllerBase
     [HttpPut("{id}")]
     public async Task<ActionResult<TicketResponse>> Update(int id, TicketUpdateRequest request)
     {
-        return this.ToActionResult(await _service.UpdateAsync(id, request));
+        return this.ToActionResult(await _service.UpdateAsync(id, request, User.GetUserId()));
     }
 
+    [Authorize(Roles = "Tester")]
     [HttpDelete("{id}")]
     public async Task<ActionResult> Delete(int id)
     {
