@@ -21,13 +21,13 @@ public class TicketsController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<TicketListItemResponse>>> GetAll([FromQuery] TicketFilterRequest filter)
     {
-        return await _service.GetAllAsync(filter);
+        return await _service.GetAllAsync(filter, User.GetUserId());
     }
 
     [HttpGet("{id}")]
     public async Task<ActionResult<TicketResponse>> GetById(int id)
     {
-        return this.ToActionResult(await _service.GetByIdAsync(id));
+        return this.ToActionResult(await _service.GetByIdAsync(id, User.GetUserId()));
     }
 
     [Authorize(Roles = "Tester,TeamLead")]

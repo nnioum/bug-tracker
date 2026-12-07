@@ -14,9 +14,12 @@ public class TicketService : ITicketService
         _db = db;
     }
 
-    public async Task<List<TicketListItemResponse>> GetAllAsync(TicketFilterRequest filter)
+    public async Task<List<TicketListItemResponse>> GetAllAsync(TicketFilterRequest filter, int userId)
     {
-        var query = _db.Tickets.AsNoTracking().AsQueryable();
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        if (user == null) return new List<TicketListItemResponse>();
+
+        var query = _db.Tickets.AsNoTracking().VisibleTo(user);
 
         if (filter.SoftwareId != null) query = query.Where(t => t.SoftwareId == filter.SoftwareId);
         if (filter.Status != null) query = query.Where(t => t.Status == filter.Status);
@@ -50,16 +53,19 @@ public class TicketService : ITicketService
             }).ToListAsync();
     }
 
-    public async Task<Result<TicketResponse>> GetByIdAsync(int id)
+    public async Task<Result<TicketResponse>> GetByIdAsync(int id, int userId)
     {
-        var ticket = await LoadFull().AsNoTracking().FirstOrDefaultAsync(t => t.Id == id);
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        if (user == null) return Result<TicketResponse>.Fail(ResultStatus.NotFound);
+
+        var ticket = await LoadFull().AsNoTracking().VisibleTo(user).FirstOrDefaultAsync(t => t.Id == id);
         if (ticket == null) return Result<TicketResponse>.Fail(ResultStatus.NotFound);
         return Result<TicketResponse>.Ok(ToResponse(ticket, await GetAttachmentsAsync(id)));
     }
 
     public async Task<Result<TicketResponse>> CreateAsync(TicketCreateRequest request, int userId)
     {
-        if (!await _db.Softwares.AnyAsync(s => s.Id == request.SoftwareId))
+        if (!await _db.Softwares.VisibleTo(userId).AnyAsync(s => s.Id == request.SoftwareId))
             return Result<TicketResponse>.Fail(ResultStatus.BadRequest, "ПО с таким Id не найдено");
         if (!await _db.Users.AnyAsync(u => u.Id == userId))
             return Result<TicketResponse>.Fail(ResultStatus.BadRequest, "Пользователь с таким Id не найден");
@@ -75,9 +81,9 @@ public class TicketService : ITicketService
         };
         _db.Tickets.Add(ticket);
 
-        var teamLeadIds = await _db.Users
-            .Where(u => u.Role == Role.TeamLead)
-            .Select(u => u.Id)
+        var teamLeadIds = await _db.SoftwareMembers
+            .Where(m => m.SoftwareId == request.SoftwareId && m.User!.Role == Role.TeamLead)
+            .Select(m => m.UserId)
             .ToListAsync();
         foreach (var leadId in teamLeadIds)
         {
@@ -97,7 +103,10 @@ public class TicketService : ITicketService
 
     public async Task<Result<TicketResponse>> UpdateAsync(int id, TicketUpdateRequest request, int userId)
     {
-        var ticket = await _db.Tickets.FirstOrDefaultAsync(t => t.Id == id);
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        if (user == null) return Result<TicketResponse>.Fail(ResultStatus.NotFound);
+
+        var ticket = await _db.Tickets.VisibleTo(user).FirstOrDefaultAsync(t => t.Id == id);
         if (ticket == null) return Result<TicketResponse>.Fail(ResultStatus.NotFound);
 
         if (ticket.CreatedById != userId)
@@ -124,12 +133,12 @@ public class TicketService : ITicketService
 
     public async Task<Result<bool>> DeleteAsync(int id, int userId)
     {
-        var ticket = await _db.Tickets.FirstOrDefaultAsync(t => t.Id == id);
-        if (ticket == null) return Result<bool>.Fail(ResultStatus.NotFound);
-
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
         if (user == null)
             return Result<bool>.Fail(ResultStatus.BadRequest, "Пользователь с таким Id не найден");
+
+        var ticket = await _db.Tickets.VisibleTo(user).FirstOrDefaultAsync(t => t.Id == id);
+        if (ticket == null) return Result<bool>.Fail(ResultStatus.NotFound);
         if (user.Role != Role.Tester)
             return Result<bool>.Fail(ResultStatus.Forbidden, "Удалять тикеты может только тестировщик");
         if (ticket.Status != TicketStatus.New)

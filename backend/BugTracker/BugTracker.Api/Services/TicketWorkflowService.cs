@@ -26,6 +26,9 @@ public class TicketWorkflowService : ITicketWorkflowService
         if (assignee == null || assignee.Role != Role.Developer)
             return Fail(ResultStatus.BadRequest, "Ответственным можно назначить только разработчика");
 
+        if (!await _db.SoftwareMembers.AnyAsync(m => m.SoftwareId == ticket!.SoftwareId && m.UserId == assignee.Id))
+            return Fail(ResultStatus.BadRequest, "Ответственным можно назначить только участника этого ПО");
+
         ticket!.AssigneeId = assignee.Id;
         ticket.Deadline = request.Deadline;
         ticket.PlanningRationale = request.PlanningRationale;
@@ -102,11 +105,11 @@ public class TicketWorkflowService : ITicketWorkflowService
     private async Task<(Ticket? ticket, Result<bool>? error)> Prepare(
         int id, int userId, Role role, params TicketStatus[] allowedStatuses)
     {
-        var ticket = await _db.Tickets.FirstOrDefaultAsync(t => t.Id == id);
-        if (ticket == null) return (null, Fail(ResultStatus.NotFound));
-
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
         if (user == null) return (null, Fail(ResultStatus.BadRequest, "Пользователь с таким Id не найден"));
+
+        var ticket = await _db.Tickets.VisibleTo(user).FirstOrDefaultAsync(t => t.Id == id);
+        if (ticket == null) return (null, Fail(ResultStatus.NotFound));
 
         if (user.Role != role)
             return (null, Fail(ResultStatus.Forbidden, "Это действие недоступно для вашей роли"));

@@ -12,6 +12,7 @@ public class AppDbContext: DbContext
     public DbSet<Ticket> Tickets { get; set; }
     public DbSet<Attachment> Attachments { get; set; }
     public DbSet<Notification> Notifications { get; set; }
+    public DbSet<SoftwareMember> SoftwareMembers { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -22,5 +23,20 @@ public class AppDbContext: DbContext
         modelBuilder.Entity<Ticket>()
             .Property(t => t.Version)
             .IsRowVersion();
+
+        modelBuilder.Entity<SoftwareMember>()
+            .HasKey(m => new { m.SoftwareId, m.UserId });
+
+        modelBuilder.Entity<SoftwareMember>()
+            .HasOne(m => m.Software)
+            .WithMany(s => s.Members)
+            .HasForeignKey(m => m.SoftwareId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<SoftwareMember>()
+            .HasOne(m => m.User)
+            .WithMany()
+            .HasForeignKey(m => m.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
