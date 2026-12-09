@@ -19,3 +19,13 @@ export function getTickets(filters) {
     const query = params.toString()
     return request(query ? `/api/tickets?${query}` : '/api/tickets')
 }
+
+export function createTicket(values) {
+    return request('/api/tickets', { method: 'POST', body: JSON.stringify(values) })
+}
+
+export function uploadAttachment(ticketId, file) {
+    const body = new FormData()
+    body.append('file', file)
+    return request(`/api/tickets/${ticketId}/attachments`, { method: 'POST', body })
+}

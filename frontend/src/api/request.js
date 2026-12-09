@@ -34,7 +34,10 @@ async function readErrorMessage(response) {
 export async function request(path, options = {}) {
     let response
 
-    const headers = { 'Content-Type': 'application/json' }
+    const headers = {}
+    if (!(options.body instanceof FormData)) {
+        headers['Content-Type'] = 'application/json'
+    }
     const token = getToken()
     if (token) {
         headers.Authorization = `Bearer ${token}`
