@@ -50,8 +50,8 @@ export function returnTicket(id, reviewResult) {
     return request(`/api/tickets/${id}/return`, { method: 'POST', body: JSON.stringify({ reviewResult }) })
 }
 
-export function closeTicket(id) {
-    return request(`/api/tickets/${id}/close`, { method: 'POST', body: JSON.stringify({}) })
+export function closeTicket(id, reviewResult) {
+    return request(`/api/tickets/${id}/close`, { method: 'POST', body: JSON.stringify({ reviewResult: reviewResult || null }) })
 }
 
 export function downloadAttachment(attachment) {
