@@ -123,8 +123,6 @@ export default function TicketsPage() {
                 )}
             </div>
 
-            <p><Link to="/tickets/12">Открыть демо-тикет BUG-12</Link></p>
-
             <div className="ticket-filters">
                 <div className="ticket-filter">
                     <label htmlFor="filter-software">ПО</label>
