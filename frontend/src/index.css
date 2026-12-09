@@ -663,3 +663,54 @@ body {
 .tickets-table th:nth-child(3) {
   width: 17%;
 }
+
+
+.ticket-form {
+  max-width: 800px;
+  margin-top: 18px;
+}
+
+.ticket-form-fields {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.ticket-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+.file-input {
+  display: none;
+}
+
+.file-drop {
+  padding: 18px;
+  border: 1px dashed #9ca3af;
+  border-radius: 6px;
+  color: #4b5563;
+  text-align: center;
+  cursor: pointer;
+}
+
+.file-drop-active {
+  border-color: #1f2937;
+  background-color: #f3f4f6;
+}
+
+.file-list {
+  padding: 0;
+  margin: 8px 0 0;
+  list-style: none;
+}
+
+.file-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}

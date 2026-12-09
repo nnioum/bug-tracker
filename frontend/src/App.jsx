@@ -4,6 +4,7 @@ import { useAuth } from './auth/useAuth.js'
 import LoginPage from './pages/LoginPage.jsx'
 import SoftwarePage from './pages/SoftwarePage.jsx'
 import TicketsPage from './pages/TicketsPage.jsx'
+import TicketFormPage from './pages/TicketFormPage.jsx'
 import TicketDetailsPage from './pages/TicketDetailsPage.jsx'
 
 function AppContent() {
@@ -44,6 +45,7 @@ function AppContent() {
           <Route path="/login" element={<Navigate to="/software" replace />} />
           <Route path="/software" element={<SoftwarePage />} />
           <Route path="/tickets" element={<TicketsPage />} />
+          <Route path="/tickets/new" element={<TicketFormPage />} />
           <Route path="/tickets/:ticketId" element={<TicketDetailsPage />} />
           <Route path="/notifications" element={<h1>Уведомления</h1>} />
           <Route path="*" element={<h1>Страница не найдена</h1>} />
