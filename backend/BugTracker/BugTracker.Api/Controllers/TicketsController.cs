@@ -30,7 +30,7 @@ public class TicketsController : ControllerBase
         return this.ToActionResult(await _service.GetByIdAsync(id, User.GetUserId()));
     }
 
-    [Authorize(Roles = "Tester,TeamLead")]
+    [Authorize(Roles = "Tester")]
     [HttpPost]
     public async Task<ActionResult<TicketResponse>> Create(TicketCreateRequest request)
     {
