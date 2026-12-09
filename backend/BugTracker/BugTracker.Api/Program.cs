@@ -18,10 +18,11 @@ builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+var corsOrigin = builder.Configuration["Cors:Origin"] ?? "http://localhost:5173";
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("Frontend", policy =>
-        policy.WithOrigins("http://localhost:5173")
+        policy.WithOrigins(corsOrigin)
             .AllowAnyHeader()
             .AllowAnyMethod());
 });
@@ -49,12 +50,12 @@ builder.Services.AddScoped<ITicketWorkflowService, TicketWorkflowService>();
 builder.Services.AddScoped<IAttachmentService, AttachmentService>();
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+using (var scope = app.Services.CreateScope())
 {
-    using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await db.Database.MigrateAsync(); 
-    await DbSeeder.SeedAsync(db);
+    await db.Database.MigrateAsync();
+    if (app.Environment.IsDevelopment())
+        await DbSeeder.SeedAsync(db);
 }
 
 if (app.Environment.IsDevelopment())

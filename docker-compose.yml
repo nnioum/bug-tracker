@@ -1,4 +1,30 @@
 services:
+  api:
+    build: ./backend/BugTracker
+    container_name: bugtracker-api
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Jwt__Key: ${JWT_KEY}
+      Cors__Origin: ${CORS_ORIGIN}
+    ports:
+      - "9000:8080"
+  
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL}
+    container_name: bugtracker-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "5173:80"
+  
   db:
     image: postgres:16
     container_name: bugtracker-db
