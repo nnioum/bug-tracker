@@ -52,6 +52,7 @@ function TicketDetails({ ticketId }) {
     const planDialogRef = useRef(null)
     const planFormRef = useRef(null)
     const [fixError, setFixError] = useState('')
+    const [fixErrors, setFixErrors] = useState({})
     const fixDialogRef = useRef(null)
     const reviewDialogRef = useRef(null)
     const [reviewError, setReviewError] = useState('')
@@ -233,13 +234,24 @@ function TicketDetails({ ticketId }) {
         const commits = fields.get('commits').split(/\r?\n/).map((commit) => commit.trim()).filter(Boolean)
         const fixComment = fields.get('fixComment').trim()
 
-        if (!/^\d+(\.\d+)*$/.test(fixRelease)) {
-            setFixError('Укажи версию в формате 1.4.1')
-            return
+        const errors = {}
+
+        if (!fixRelease) {
+            errors.fixRelease = 'Укажите релиз, в котором исправлено'
+        } else if (!/^\d+(\.\d+)*$/.test(fixRelease)) {
+            errors.fixRelease = 'Укажите релиз в формате 1.4.1'
         }
 
-        if (commits.length === 0 || commits.some((commit) => !/^(!\d+|[0-9a-fA-F]{7,40}|https?:\/\/\S+)$/.test(commit))) {
-            setFixError('Укажи хотя бы одну ссылку на PR или хеш коммита')
+        if (commits.length === 0) {
+            errors.commits = 'Укажите хотя бы одну ссылку на коммит или MR'
+        } else if (commits.some((commit) => !/^(!\d+|[0-9a-fA-F]{7,40}|https?:\/\/\S+)$/.test(commit))) {
+            errors.commits = 'Укажите корректные ссылки на коммиты или MR, по одной в строке'
+        }
+
+        setFixErrors(errors)
+        setFixError('')
+
+        if (Object.keys(errors).length > 0) {
             return
         }
 
@@ -261,18 +273,18 @@ function TicketDetails({ ticketId }) {
         reviewDialogRef.current.showModal()
     }
 
-    async function handleReturnTicket(event) {
-        event.preventDefault()
+    async function handleReview(isReturn) {
+        const reviewResult = reviewDialogRef.current.querySelector('textarea').value.trim()
 
-        const fields = new FormData(event.currentTarget)
-        const reviewResult = fields.get('reviewResult').trim()
-
-        if (!reviewResult) {
-            setReviewError('Укажи причину возврата')
+        if (isReturn && !reviewResult) {
+            setReviewError('Опишите результат проверки: он обязателен при возврате на доработку')
             return
         }
 
-        const done = await runAction(() => returnTicket(ticket.id, reviewResult), setReviewError)
+        const done = await runAction(
+            () => (isReturn ? returnTicket(ticket.id, reviewResult) : closeTicket(ticket.id, reviewResult)),
+            setReviewError,
+        )
 
         if (done) {
             reviewDialogRef.current.close()
@@ -295,10 +307,6 @@ function TicketDetails({ ticketId }) {
             setDeleteError(error.message)
             setIsBusy(false)
         }
-    }
-
-    function handleCloseTicket() {
-        runAction(() => closeTicket(ticket.id), setActionError)
     }
 
     async function handleDownload(attachment) {
@@ -402,6 +410,8 @@ function TicketDetails({ ticketId }) {
                         <div className="ticket-summary-actions">
                             <button type="button" className="plan-button" onClick={() => {
                                 setFixError('')
+                                setFixErrors({})
+                                fixDialogRef.current.querySelector('form').reset()
                                 fixDialogRef.current.showModal()
                             }}>
                                 Зафиксировать исправление
@@ -410,18 +420,11 @@ function TicketDetails({ ticketId }) {
                     )}
 
                     {canReview && (
-                        <>
-                            <div className="ticket-summary-actions">
-                                <button type="button" className="plan-button" onClick={handleCloseTicket} disabled={isBusy}>
-                                    Закрыть тикет
-                                </button>
-                            </div>
-                            <div className="ticket-summary-actions">
-                                <button type="button" className="plan-button" onClick={openReviewDialog}>
-                                    Вернуть на доработку
-                                </button>
-                            </div>
-                        </>
+                        <div className="ticket-summary-actions">
+                            <button type="button" className="plan-button" onClick={openReviewDialog}>
+                                Проверить исправление
+                            </button>
+                        </div>
                     )}
 
                     {actionError && <p className="plan-error" role="alert">{actionError}</p>}
@@ -507,20 +510,35 @@ function TicketDetails({ ticketId }) {
                 <form onSubmit={handleFixSubmit} noValidate>
                     <h2 id="fix-dialog-title">Зафиксировать исправление</h2>
 
-                    <label className="plan-field">
-                        Релиз исправления
-                        <input name="fixRelease" type="text" placeholder="1.4.1" maxLength={50} required />
-                    </label>
+                    <div className="plan-field">
+                        <label htmlFor="fix-release">Релиз, в котором исправлено</label>
+                        <input
+                            id="fix-release"
+                            name="fixRelease"
+                            type="text"
+                            placeholder="Например, 1.4.1"
+                            maxLength={50}
+                            aria-invalid={Boolean(fixErrors.fixRelease)}
+                        />
+                        {fixErrors.fixRelease && <p className="plan-error">{fixErrors.fixRelease}</p>}
+                    </div>
 
-                    <label className="plan-field">
-                        Коммиты / MR (по одному на строку)
-                        <textarea name="commits" placeholder="Ссылка на PR или хеш коммита" rows={3} required />
-                    </label>
+                    <div className="plan-field">
+                        <label htmlFor="fix-commits">Ссылки на коммиты / MR</label>
+                        <textarea
+                            id="fix-commits"
+                            name="commits"
+                            placeholder="По одной ссылке в строке"
+                            rows={3}
+                            aria-invalid={Boolean(fixErrors.commits)}
+                        />
+                        {fixErrors.commits && <p className="plan-error">{fixErrors.commits}</p>}
+                    </div>
 
-                    <label className="plan-field">
-                        Комментарий (необязательно)
-                        <textarea name="fixComment" rows={3} maxLength={2000} />
-                    </label>
+                    <div className="plan-field">
+                        <label htmlFor="fix-comment">Комментарий</label>
+                        <textarea id="fix-comment" name="fixComment" placeholder="Что было исправлено" rows={3} maxLength={2000} />
+                    </div>
 
                     {fixError && <p className="plan-error" role="alert">{fixError}</p>}
 
@@ -530,41 +548,51 @@ function TicketDetails({ ticketId }) {
                         </button>
 
                         <button type="submit" className="plan-button plan-button-primary" disabled={isBusy}>
-                            Сохранить
+                            Отправить на проверку
                         </button>
                     </div>
                 </form>
             </dialog>
 
             <dialog ref={reviewDialogRef} className="plan-dialog" aria-labelledby="review-dialog-title">
-                <form onSubmit={handleReturnTicket} noValidate>
-                    <h2 id="review-dialog-title">Вернуть на доработку</h2>
+                <form onSubmit={(event) => event.preventDefault()} noValidate>
+                    <h2 id="review-dialog-title">Проверить исправление</h2>
 
-                    <label className="plan-field">
-                        Причина возврата
+                    <div className="review-summary">
+                        <p className="review-summary-title">Исправлено в релизе {ticket.fixRelease || '—'}</p>
+                        <p className="review-summary-text">
+                            {[...(ticket.fixCommits || []), ticket.assigneeName].filter(Boolean).join(' · ')}
+                        </p>
+                    </div>
+
+                    <div className="plan-field">
+                        <label htmlFor="review-result">Результат проверки</label>
                         <textarea
+                            id="review-result"
                             name="reviewResult"
+                            placeholder="Опишите, что проверили (обязательно при возврате)"
                             rows={3}
                             maxLength={2000}
-                            required
                             aria-invalid={Boolean(reviewError)}
                             aria-describedby={reviewError ? 'review-error' : undefined}
                         />
-                    </label>
-
-                    {reviewError && <p id="review-error" className="plan-error" role="alert">{reviewError}</p>}
+                        {reviewError && <p id="review-error" className="plan-error" role="alert">{reviewError}</p>}
+                    </div>
 
                     <div className="plan-dialog-actions">
                         <button type="button" className="plan-button" onClick={() => reviewDialogRef.current.close()}>
                             Отмена
                         </button>
-                        <button type="submit" className="plan-button plan-button-primary" disabled={isBusy}>
+                        <button type="button" className="plan-button" onClick={() => handleReview(true)} disabled={isBusy}>
                             Вернуть на доработку
+                        </button>
+                        <button type="button" className="plan-button plan-button-primary" onClick={() => handleReview(false)} disabled={isBusy}>
+                            Закрыть баг
                         </button>
                     </div>
                 </form>
             </dialog>
-            
+
             <dialog ref={deleteDialogRef} className="plan-dialog" aria-labelledby="delete-dialog-title">
                 <h2 id="delete-dialog-title">Удалить тикет?</h2>
 

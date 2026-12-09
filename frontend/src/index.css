@@ -782,3 +782,25 @@ body {
   opacity: 0.5;
   cursor: default;
 }
+
+.review-summary {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background-color: #f0f1f3;
+}
+
+.review-summary p {
+  margin: 0;
+}
+
+.review-summary-title {
+  font-weight: 600;
+}
+
+.review-summary-text {
+  margin-top: 4px;
+  color: #4b5563;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

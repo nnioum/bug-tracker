@@ -9,6 +9,16 @@ function getToken() {
     }
 }
 
+function handleUnauthorized(response) {
+    if (response.status === 401 && getToken()) {
+        try {
+            localStorage.removeItem('bugtracker-user')
+        } catch {
+        }
+        window.location.href = '/login'
+    }
+}
+
 async function readErrorMessage(response) {
     if (response.status >= 500) {
         return 'Ошибка сервера, попробуйте позже'
@@ -53,6 +63,7 @@ export async function request(path, options = {}) {
     }
 
     if (!response.ok) {
+        handleUnauthorized(response)
         const error = new Error(await readErrorMessage(response))
         error.status = response.status
         throw error
@@ -78,6 +89,7 @@ export async function downloadFile(path, fileName) {
     }
 
     if (!response.ok) {
+        handleUnauthorized(response)
         throw new Error(await readErrorMessage(response))
     }
 
