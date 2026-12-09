@@ -32,7 +32,7 @@ function formatDeadline(value) {
 export default function TicketsPage() {
     const { user } = useAuth()
     const navigate = useNavigate()
-    const canCreate = user?.role === 'Tester' || user?.role === 'TeamLead'
+    const canCreate = user?.role === 'Tester'
     const [tickets, setTickets] = useState([])
     const [status, setStatus] = useState('loading')
     const [loadError, setLoadError] = useState('')
