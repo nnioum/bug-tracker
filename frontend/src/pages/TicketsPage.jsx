@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { useAuth } from '../auth/useAuth.js'
 import { getSoftwareList } from '../api/software.js'
 import { getTickets } from '../api/tickets.js'
 
@@ -29,6 +30,9 @@ function formatDeadline(value) {
 }
 
 export default function TicketsPage() {
+    const { user } = useAuth()
+    const navigate = useNavigate()
+    const canCreate = user?.role === 'Tester' || user?.role === 'TeamLead'
     const [tickets, setTickets] = useState([])
     const [status, setStatus] = useState('loading')
     const [loadError, setLoadError] = useState('')
@@ -111,6 +115,12 @@ export default function TicketsPage() {
         <>
             <div className="page-header">
                 <h1>Тикеты</h1>
+
+                {canCreate && (
+                    <button type="button" className="primary-button" onClick={() => navigate('/tickets/new')}>
+                        + Создать тикет
+                    </button>
+                )}
             </div>
 
             <p><Link to="/tickets/12">Открыть демо-тикет BUG-12</Link></p>
