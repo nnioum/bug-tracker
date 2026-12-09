@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 're
 import AuthProvider from './auth/AuthProvider.jsx'
 import { useAuth } from './auth/useAuth.js'
 import LoginPage from './pages/LoginPage.jsx'
+import RegisterPage from './pages/RegisterPage.jsx'
 import SoftwarePage from './pages/SoftwarePage.jsx'
 import TicketsPage from './pages/TicketsPage.jsx'
 import TicketFormPage from './pages/TicketFormPage.jsx'
@@ -31,6 +32,7 @@ function AppContent() {
     return (
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     )
@@ -63,6 +65,7 @@ function AppContent() {
         <Routes>
           <Route path="/" element={<Navigate to="/software" replace />} />
           <Route path="/login" element={<Navigate to="/software" replace />} />
+          <Route path="/register" element={<Navigate to="/software" replace />} />
           <Route path="/software" element={<SoftwarePage />} />
           <Route path="/tickets" element={<TicketsPage />} />
           <Route path="/tickets/new" element={<TicketFormPage />} />
