@@ -8,59 +8,167 @@
 
 - **Бэкенд:** ASP.NET Core (.NET 10), Entity Framework Core, PostgreSQL 16, JWT-авторизация, документация API на Scalar.
 - **Фронтенд:** React 19, Vite, MUI, react-router.
-- **Инфраструктура:** Docker Compose (база данных).
+- **Инфраструктура:** Docker Compose (база данных, API и фронтенд), nginx для раздачи фронтенда.
 
 ## Структура репозитория
 
 ```
 backend/BugTracker/BugTracker.Api   бэкенд (контроллеры, сервисы, модели, миграции)
+backend/BugTracker/Dockerfile       образ бэкенда
 frontend/                           веб-клиент
+frontend/Dockerfile                 образ фронтенда (сборка Vite и nginx)
+frontend/nginx.conf                 конфиг nginx для фронтенда
 docs/                               диаграммы и документация
-docker-compose.yml                  PostgreSQL
-.env.example                        пример настроек БД
+docker-compose.yml                  база данных, API и фронтенд
+.env.example                        пример переменных окружения
 ```
 
-## Как запустить
+## Быстрый запуск через Docker
 
-Порядок важен: база данных → ключ JWT → бэкенд → фронтенд.
+Самый простой способ: одной командой поднимаются база данных, API и фронтенд.
+
+1. Запустите Docker Desktop.
+2. Скопируйте `.env.example` в `.env` и заполните значения (таблица ниже).
+3. В корне репозитория выполните:
+
+```
+docker compose up -d --build
+```
+
+4. Откройте `http://localhost:5173`.
+
+### Переменные `.env`
+
+| Переменная | Что это |
+|---|---|
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | пользователь, пароль и имя базы данных |
+| `JWT_KEY` | секретный ключ для подписи токенов, не короче 32 символов |
+| `CORS_ORIGIN` | адрес, с которого открывается фронтенд, например `http://localhost:5173` (без слэша на конце) |
+| `VITE_API_URL` | адрес API так, как его видит браузер, например `http://localhost:9000` |
+
+Ключ можно сгенерировать в PowerShell: `[Convert]::ToBase64String((1..48 | ForEach-Object { Get-Random -Maximum 256 }))`, на Linux: `openssl rand -hex 32`. `.env` в репозиторий не попадает.
+
+### Порты
+
+| Сервис | Внутри контейнера | Снаружи |
+|---|---|---|
+| фронтенд (`web`) | 80 | 5173 |
+| API (`api`) | 8080 | 9000 |
+| база данных (`db`) | 5432 | 5433 |
+
+Внешний порт базы 5433 выбран, потому что на многих компьютерах уже установлен свой PostgreSQL на 5432, и приложение подключалось бы к нему вместо Docker (ошибка `28P01`: пароль не подошёл). Если какой-то порт занят или заблокирован Windows, поменяйте левое число в `docker-compose.yml`. Для сервисов `api` и `web` при смене порта обновите и `VITE_API_URL`, и `CORS_ORIGIN`.
+
+### Что важно знать
+
+- Миграции базы применяются автоматически при старте API.
+- Тестовые пользователи в Docker не создаются (они только в режиме Development). Зарегистрируйтесь в интерфейсе: первый тимлид создаёт ПО и добавляет остальных участников.
+- Адрес API (`VITE_API_URL`) вшивается во фронтенд при сборке. После его смены нужна пересборка: `docker compose up -d --build web`.
+- Логи сервиса: `docker compose logs --tail 30 web` (или `api`, `db`). Состояние: `docker compose ps`.
+- Остановка: `docker compose down`. Команда `docker compose down -v` удаляет и данные базы.
+- Файлы `.env`, `nginx.conf`, `.dockerignore` должны быть в кодировке UTF-8 **без BOM**. Если сохранить `nginx.conf` с BOM, контейнер `web` будет бесконечно перезапускаться с ошибкой `unknown directive "server"`. В WebStorm и Rider: Settings, Editor, File Encodings, параметр Create UTF-8 files: with NO BOM.
+
+## Запуск для разработки
+
+API и фронтенд можно запускать из IDE, а в Docker держать только базу. Порядок важен: база данных, настройки, бэкенд, фронтенд.
 
 ### 1. База данных
 
-1. Скопируйте `.env.example` в `.env` и задайте свой пароль.
-2. Запустите Docker Desktop.
-3. В корне репозитория выполните: `docker compose up -d`
+```
+docker compose up -d db
+```
 
-**Порт базы данных.** В `docker-compose.yml` внешний порт PostgreSQL указан **5433** (`"5433:5432"`), а не стандартный 5432. Так сделано, потому что на многих компьютерах уже установлен свой PostgreSQL, который занимает порт 5432, и приложение подключалось бы к нему вместо Docker (ошибка `28P01`: пароль не подошёл).
+Нужен `.env` (см. выше). В Rider (вкладка Database) подключайтесь к `localhost:5433`. Если вы меняли пароль в `.env` после первого запуска, пересоздайте базу: `docker compose down -v`, затем `docker compose up -d db` (данные удаляются).
 
-- Строка подключения в `appsettings.json` должна содержать `Port=5433`.
-- В Rider (вкладка Database) подключайтесь к `localhost:5433`.
-- Если порт 5433 у вас тоже занят, поменяйте левое число в `docker-compose.yml` (например, на `5434`) и то же число в строке подключения.
-- Если вы меняли пароль в `.env` после первого запуска, пересоздайте базу: `docker compose down -v`, затем `docker compose up -d` (данные при этом удаляются).
+### 2. Переменные окружения бэкенда
 
-### 2. Секретный ключ JWT
+Секреты в репозитории не хранятся. В `appsettings.json` нет ни ключа, ни пароля, поэтому бэкенд читает их из переменных окружения (два подчёркивания в имени) и без них не запускается:
 
-Ключ для подписи токенов в репозитории не хранится. Бэкенд читает его из переменной окружения `Jwt__Key` (два подчёркивания) и без неё не запускается. Ключ должен быть не короче 32 символов.
+- `Jwt__Key`: ключ JWT, не короче 32 символов;
+- `ConnectionStrings__Default`: например `Host=localhost;Port=5433;Database=bugtracker;Username=bugtracker;Password=<пароль из .env>`.
 
-1. Сгенерируйте ключ, например в PowerShell: `[Convert]::ToBase64String((1..48 | ForEach-Object { Get-Random -Maximum 256 }))`.
-2. Задайте переменную:
-   - для всей системы (PowerShell): `setx Jwt__Key "<ваш ключ>"`, затем полностью перезапустите Rider;
-   - либо в Rider: Run → Edit Configurations → `BugTracker.Api: http` → в поле Launch profile выберите `<Do not use launch profile>` → Environment variables → `Jwt__Key=<ваш ключ>`, а также `ASPNETCORE_ENVIRONMENT=Development` и `ASPNETCORE_URLS=http://localhost:5100`.
-3. У каждого участника команды ключ свой, общий ключ в чат и в git не отправляем.
+Задать можно так:
+- для всей системы (PowerShell): `setx Jwt__Key "<ваш ключ>"` и `setx ConnectionStrings__Default "<строка>"`, затем полностью перезапустите Rider;
+- либо в Rider: Run, Edit Configurations, `BugTracker.Api: http`, в поле Launch profile выберите `<Do not use launch profile>`, в Environment variables укажите обе переменные, а также `ASPNETCORE_ENVIRONMENT=Development` и `ASPNETCORE_URLS=http://localhost:5100`.
 
-После смены ключа старые токены перестают работать, нужно войти заново.
+У каждого участника команды ключ свой, общий ключ в чат и в git не отправляем. После смены ключа старые токены перестают работать, нужно войти заново.
 
 ### 3. Бэкенд
 
 1. Откройте папку `backend/` в Rider.
 2. Запустите проект API (профиль `http`, адрес `http://localhost:5100`).
-3. Документация API (Scalar) открывается по адресу, который покажет Rider при запуске (обычно `/scalar`). Доступна только в режиме Development.
-4. В режиме Development при запуске автоматически применяются миграции и создаются тестовые пользователи.
+3. В режиме Development при запуске создаются тестовые пользователи, а документация API (Scalar) доступна по адресу, который покажет Rider (обычно `/scalar`).
 
 ### 4. Фронтенд
 
 1. Перейдите в `frontend/`.
 2. Выполните `npm install`, затем `npm run dev`.
 3. Клиент работает на `http://localhost:5173`, этот адрес разрешён в CORS бэкенда.
+
+По умолчанию фронтенд обращается к API по адресу `http://localhost:5100`. Если API запущен на другом порту (например, в Docker на 9000), создайте `frontend/.env` со строкой `VITE_API_URL=http://localhost:9000` (файл без BOM) и перезапустите `npm run dev`. Если одновременно запущен контейнер `web`, он занимает порт 5173: остановите его (`docker compose stop web`).
+
+## Деплой на сервер
+
+Нужен VPS с Ubuntu и доступом по SSH (достаточно 2 ГБ памяти и 20 ГБ диска). Порты 80 и 9000 должны быть доступны снаружи.
+
+1. Подключитесь: `ssh root@<IP сервера>`.
+2. Установите Docker и git:
+
+```
+apt update
+apt install -y docker.io docker-compose-v2 git
+```
+
+3. Скачайте проект:
+
+```
+git clone https://github.com/nnioum/bug-tracker.git
+cd bug-tracker
+```
+
+4. Создайте `.env` с новыми секретами (подставьте IP сервера):
+
+```
+cat > .env <<EOF
+POSTGRES_USER=bugtracker
+POSTGRES_PASSWORD=$(openssl rand -hex 16)
+POSTGRES_DB=bugtracker
+JWT_KEY=$(openssl rand -hex 32)
+CORS_ORIGIN=http://<IP сервера>
+VITE_API_URL=http://<IP сервера>:9000
+EOF
+```
+
+5. Для сервера поменяйте порты в `docker-compose.yml`: фронтенд на 80 и без внешнего порта у базы:
+
+```
+sed -i 's/"5173:80"/"80:80"/' docker-compose.yml
+sed -i '/ports:/{N;/5433:5432/d}' docker-compose.yml
+```
+
+6. Запустите: `docker compose up -d --build`.
+7. Откройте `http://<IP сервера>` и зарегистрируйте первого пользователя с ролью тимлида.
+
+### Обновление сервера
+
+```
+cd ~/bug-tracker
+git checkout -- docker-compose.yml
+git pull
+```
+
+Затем повторите шаг 5 и выполните `docker compose up -d --build`. Данные базы при этом сохраняются: они лежат в томе `bugtracker-pgdata`.
+
+### Резервная копия базы
+
+```
+docker compose exec -T db pg_dump -U bugtracker bugtracker > backup.sql
+```
+
+### Текущий стенд и ограничения
+
+- Стенд: `http://193.233.89.241` (оплачен до 08.01.2027).
+- Сайт работает по HTTP без шифрования, поэтому не используйте на нём пароли от других сервисов. Для HTTPS нужен домен и сертификат.
+- Порт API (9000) открыт наружу, автоматических резервных копий нет.
 
 ## Миграции базы данных
 
@@ -70,7 +178,7 @@ docker-compose.yml                  PostgreSQL
 dotnet ef migrations add <ИмяМиграции>
 ```
 
-Если не создать миграцию, API не запустится с ошибкой `PendingModelChangesWarning`. Применяется миграция автоматически при запуске в Development. Если команда `dotnet ef` не найдена: `dotnet tool install --global dotnet-ef`.
+Если не создать миграцию, API не запустится с ошибкой `PendingModelChangesWarning`. Миграции применяются автоматически при запуске API во всех режимах. Если команда `dotnet ef` не найдена: `dotnet tool install --global dotnet-ef`.
 
 ## Роли и жизненный цикл тикета
 
@@ -111,7 +219,7 @@ dotnet ef migrations add <ИмяМиграции>
 
 ## Тестовые пользователи
 
-Создаются автоматически при запуске в Development, пароль у всех `1234`.
+Создаются автоматически при запуске API в режиме Development (не в Docker), пароль у всех `1234`.
 
 | Логин    | Роль          | Имя             |
 |----------|---------------|-----------------|
@@ -126,7 +234,7 @@ dotnet ef migrations add <ИмяМиграции>
 
 Все эндпоинты, кроме `/api/auth/*`, требуют JWT: заголовок `Authorization: Bearer <token>`. Токен возвращает `POST /api/auth/login`. Выход из системы выполняется на клиенте: токен просто удаляется.
 
-Регистрация (`POST /api/auth/register`) пока открыта для всех.
+Регистрация (`POST /api/auth/register`) публичная: любой пользователь выбирает роль при регистрации. Данные разных команд изолированы за счёт участия в ПО, поэтому самостоятельно зарегистрированный тимлид видит только своё ПО.
 
 | Метод и путь | Кто может | Описание |
 |---|---|---|
@@ -164,7 +272,7 @@ dotnet ef migrations add <ИмяМиграции>
 
 ## Проверка API
 
-В `backend/BugTracker/BugTracker.Api/BugTracker.Api.http` лежат готовые запросы для Rider (адрес `http://localhost:5100`). Запросы нужно запускать по порядку: входы сохраняют токены в переменные, а следующие запросы их используют.
+В `backend/BugTracker/BugTracker.Api/BugTracker.Api.http` лежат готовые запросы для Rider (адрес `http://localhost:5100`, он задан в переменной `@host` в первой строке; для API в Docker укажите `http://localhost:9000`). Запросы нужно запускать по порядку: входы сохраняют токены в переменные, а следующие запросы их используют. Запросы для входа рассчитаны на тестовых пользователей, поэтому API должен быть запущен в режиме Development.
 
 ## Работа с ветками
 
