@@ -1,29 +1,16 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { useRef, useState } from 'react'
+import {
+    closeTicket,
+    downloadAttachment,
+    fixTicket,
+    getTicket,
+    planTicket,
+    returnTicket,
+    startTicket,
+} from '../api/tickets.js'
+import { getDevelopers } from '../api/users.js'
 import { useAuth } from '../auth/useAuth.js'
-
-const DEMO_TICKET_STORAGE_KEY = 'bugtracker-demo-ticket-12'
-const demoDeveloperName = 'Иванов И.'
-
-const demoTicket = {
-    id: 12,
-    title: 'Не работает кнопка «Подтвердить заказ»',
-    description:
-        'При нажатии на кнопку «Подтвердить заказ» ничего не происходит, заказ не создаётся. Ожидалось: переход на страницу успешного оформления.',
-    steps: [
-        'Добавить товар в корзину',
-        'Перейти к оформлению заказа',
-        'Заполнить адрес доставки',
-        'Нажать «Подтвердить заказ»',
-    ],
-    status: 'New',    software: 'Интернет-магазин',
-    priority: 'Высокий',
-    author: 'Тестировщик А.',
-    attachments: ['screenshot.png', 'console.log'],
-    deadline: '',
-    assigneeName: '',
-    planningRationale: '',
-}
 
 const statusLabels = {
     New: 'Новый',
@@ -34,20 +21,32 @@ const statusLabels = {
     Closed: 'Закрыт',
 }
 
-function loadDemoTicket() {
-    try {
-        const savedTicket = sessionStorage.getItem(DEMO_TICKET_STORAGE_KEY)
-        return savedTicket ? { ...demoTicket, ...JSON.parse(savedTicket) } : demoTicket
-    } catch {
-        return demoTicket
-    }
+const priorityLabels = {
+    High: 'Высокий',
+    Medium: 'Средний',
+    Low: 'Низкий',
 }
 
 export default function TicketDetailsPage() {
     const { ticketId } = useParams()
+
+    return <TicketDetails key={ticketId} ticketId={ticketId} />
+}
+
+function TicketDetails({ ticketId }) {
     const { user } = useAuth()
-    const [ticket, setTicket] = useState(loadDemoTicket)
+
+    const [ticket, setTicket] = useState(null)
+    const [status, setStatus] = useState('loading')
+    const [loadError, setLoadError] = useState('')
+    const [reloadKey, setReloadKey] = useState(0)
+
+    const [developers, setDevelopers] = useState([])
+    const [isBusy, setIsBusy] = useState(false)
+    const [actionError, setActionError] = useState('')
+
     const [planErrors, setPlanErrors] = useState({})
+    const [planError, setPlanError] = useState('')
     const planDialogRef = useRef(null)
     const planFormRef = useRef(null)
     const [fixError, setFixError] = useState('')
@@ -55,7 +54,48 @@ export default function TicketDetailsPage() {
     const reviewDialogRef = useRef(null)
     const [reviewError, setReviewError] = useState('')
 
-    if (ticketId !== String(demoTicket.id)) {
+    useEffect(() => {
+        let ignore = false
+
+        getTicket(ticketId)
+            .then((data) => {
+                if (ignore) {
+                    return
+                }
+                setTicket(data)
+                setStatus('ready')
+            })
+            .catch((error) => {
+                if (ignore) {
+                    return
+                }
+                if (error.status === 404 || error.status === 400) {
+                    setStatus('notfound')
+                } else {
+                    setLoadError(error.message)
+                    setStatus('error')
+                }
+            })
+
+        return () => {
+            ignore = true
+        }
+    }, [ticketId, reloadKey])
+
+    function retryLoad() {
+        setStatus('loading')
+        setReloadKey(reloadKey + 1)
+    }
+
+    if (status === 'loading') {
+        return (
+            <div className="software-empty">
+                <p>Загрузка…</p>
+            </div>
+        )
+    }
+
+    if (status === 'notfound') {
         return (
             <>
                 <h1>Тикет не найден</h1>
@@ -64,54 +104,83 @@ export default function TicketDetailsPage() {
         )
     }
 
+    if (status === 'error') {
+        return (
+            <div className="software-empty">
+                <p>Не удалось загрузить тикет</p>
+                <p>{loadError}</p>
+                <button type="button" className="plan-button" onClick={retryLoad}>
+                    Повторить
+                </button>
+            </div>
+        )
+    }
+
+    const isAssignee = user?.role === 'Developer' && user.id === ticket.assigneeId
     const canPlan = user?.role === 'TeamLead' && ticket.status === 'New'
-    const canStart = user?.role === 'Developer' && user.name === ticket.assigneeName && ['Planned', 'Rework'].includes(ticket.status)
-    const canFix = user?.role === 'Developer' && user.name === ticket.assigneeName && ticket.status === 'InProgress'
+    const canStart = isAssignee && ['Planned', 'Rework'].includes(ticket.status)
+    const canFix = isAssignee && ticket.status === 'InProgress'
     const canReview = user?.role === 'Tester' && ticket.status === 'InReview'
 
     const formattedDeadline = ticket.deadline ? ticket.deadline.split('-').reverse().join('.') : '—'
 
+    const steps = (ticket.stepsToReproduce || '')
+        .split(/\r?\n/)
+        .map((line) => line.trim().replace(/^\d+[.)]\s*/, ''))
+        .filter(Boolean)
+
     const details = [
-        ['ПО', ticket.software],
-        ['Приоритет', ticket.priority],
-        ['Автор', ticket.author],
+        ['ПО', ticket.softwareName || '—'],
+        ['Приоритет', priorityLabels[ticket.priority] ?? ticket.priority],
+        ['Автор', ticket.createdByName || '—'],
         ['Дедлайн', formattedDeadline],
         ['Ответственный', ticket.assigneeName || '—'],
         ['Релиз исправления', ticket.fixRelease || '-'],
-        ['Коммиты / MR', ticket.commits?.join(', ') || '-'],
+        ['Коммиты / MR', ticket.fixCommits?.join(', ') || '-'],
     ]
 
     if (ticket.status === 'Rework' && ticket.reviewResult) {
         details.push(['Причина возврата', ticket.reviewResult])
     }
 
-    function saveDemoTicket(nextTicket) {
-        setTicket(nextTicket)
+    async function refreshTicket() {
+        const data = await getTicket(ticketId)
+        setTicket(data)
+    }
+
+    async function runAction(action, onError) {
+        setIsBusy(true)
+        onError('')
 
         try {
-            sessionStorage.setItem(DEMO_TICKET_STORAGE_KEY, JSON.stringify(nextTicket))
-        } catch {
-            return
+            await action()
+            await refreshTicket()
+            return true
+        } catch (error) {
+            onError(error.message)
+            return false
+        } finally {
+            setIsBusy(false)
         }
     }
 
-
     function openPlanDialog() {
         setPlanErrors({})
+        setPlanError('')
         planFormRef.current.reset()
         planDialogRef.current.showModal()
+
+        getDevelopers()
+            .then(setDevelopers)
+            .catch((error) => setPlanError(error.message))
     }
 
-    function closePlanDialog() {
-        planDialogRef.current.close()
-    }
-
-    function handlePlanSubmit(event) {
+    async function handlePlanSubmit(event) {
         event.preventDefault()
 
         const fields = new FormData(event.currentTarget)
         const deadline = fields.get('deadline')
-        const assigneeName = fields.get('assignee')
+        const assigneeId = fields.get('assignee')
         const planningRationale = fields.get('planningRationale').trim()
         const today = new Date().toISOString().slice(0, 10)
         const errors = {}
@@ -122,7 +191,7 @@ export default function TicketDetailsPage() {
             errors.deadline = 'Дедлайн не может быть раньше сегодняшней даты'
         }
 
-        if (!assigneeName) {
+        if (!assigneeId) {
             errors.assignee = 'Выберите ответственного'
         }
 
@@ -136,26 +205,22 @@ export default function TicketDetailsPage() {
             return
         }
 
-        closePlanDialog()
+        const done = await runAction(
+            () => planTicket(ticket.id, { assigneeId: Number(assigneeId), deadline, planningRationale }),
+            setPlanError,
+        )
 
-        saveDemoTicket({
-            ...ticket,
-            deadline,
-            assigneeName,
-            planningRationale,
-            status: 'Planned',
-        })
-    }
-
-    function handleStartTicket() {
-        if (canStart) {
-            saveDemoTicket({ ...ticket, status: 'InProgress' })
+        if (done) {
+            planDialogRef.current.close()
         }
     }
 
-    function handleFixSubmit(event) {
+    function handleStartTicket() {
+        runAction(() => startTicket(ticket.id), setActionError)
+    }
+
+    async function handleFixSubmit(event) {
         event.preventDefault()
-        if (!canFix) return
 
         const fields = new FormData(event.currentTarget)
         const fixRelease = fields.get('fixRelease').trim()
@@ -172,23 +237,26 @@ export default function TicketDetailsPage() {
             return
         }
 
-        saveDemoTicket({ ...ticket, fixRelease, commits, fixComment, status: 'InReview' })
-        event.currentTarget.reset()
-        setFixError('')
-        fixDialogRef.current.close()
+        const form = event.currentTarget
+        const done = await runAction(
+            () => fixTicket(ticket.id, { fixRelease, commits, fixComment: fixComment || null }),
+            setFixError,
+        )
+
+        if (done) {
+            form.reset()
+            fixDialogRef.current.close()
+        }
     }
 
     function openReviewDialog() {
-        if (!canReview) return
-
         setReviewError('')
         reviewDialogRef.current.querySelector('form').reset()
         reviewDialogRef.current.showModal()
     }
 
-    function handleReturnTicket(event) {
+    async function handleReturnTicket(event) {
         event.preventDefault()
-        if (!canReview) return
 
         const fields = new FormData(event.currentTarget)
         const reviewResult = fields.get('reviewResult').trim()
@@ -198,20 +266,31 @@ export default function TicketDetailsPage() {
             return
         }
 
-        reviewDialogRef.current.close()
-        saveDemoTicket({ ...ticket, reviewResult, status: 'Rework' })
+        const done = await runAction(() => returnTicket(ticket.id, reviewResult), setReviewError)
+
+        if (done) {
+            reviewDialogRef.current.close()
+        }
     }
 
     function handleCloseTicket() {
-        if (!canReview) return
+        runAction(() => closeTicket(ticket.id), setActionError)
+    }
 
-        saveDemoTicket({ ...ticket, reviewResult: '', status: 'Closed' })
+    async function handleDownload(attachment) {
+        setActionError('')
+
+        try {
+            await downloadAttachment(attachment)
+        } catch (error) {
+            setActionError(error.message)
+        }
     }
 
     return (
         <article className="ticket-card">
             <header className="ticket-card-header">
-                <h1>Тикет BUG-{ticket.id}</h1>
+                <h1>Тикет BUG-{String(ticket.id).padStart(2, '0')}</h1>
 
                 <div className="ticket-card-actions">
                     <button type="button" disabled>Редактировать</button>
@@ -233,21 +312,35 @@ export default function TicketDetailsPage() {
 
                     <section className="ticket-section">
                         <h3>Шаги воспроизведения</h3>
-                        <ol>
-                            {ticket.steps.map((step) => <li key={step}>{step}</li>)}
-                        </ol>
+                        {steps.length > 0 ? (
+                            <ol>
+                                {steps.map((step, index) => <li key={index}>{step}</li>)}
+                            </ol>
+                        ) : (
+                            <p>—</p>
+                        )}
                     </section>
 
                     <section className="ticket-section">
                         <h3>Вложения</h3>
-                        <ul className="ticket-attachments">
-                            {ticket.attachments.map((name) => (
-                                <li key={name}>
-                                    <div className="ticket-attachment-preview" aria-hidden="true" />
-                                    <span>{name}</span>
-                                </li>
-                            ))}
-                        </ul>
+                        {ticket.attachments.length > 0 ? (
+                            <ul className="ticket-attachments">
+                                {ticket.attachments.map((attachment) => (
+                                    <li key={attachment.id}>
+                                        <button
+                                            type="button"
+                                            className="ticket-attachment-button"
+                                            onClick={() => handleDownload(attachment)}
+                                        >
+                                            <div className="ticket-attachment-preview" aria-hidden="true" />
+                                            <span>{attachment.fileName}</span>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p>Вложений нет</p>
+                        )}
                     </section>
                 </div>
 
@@ -271,7 +364,7 @@ export default function TicketDetailsPage() {
 
                     {canStart && (
                         <div className="ticket-summary-actions">
-                            <button type="button" className="plan-button" onClick={handleStartTicket}>
+                            <button type="button" className="plan-button" onClick={handleStartTicket} disabled={isBusy}>
                                 Взять в работу
                             </button>
                         </div>
@@ -291,7 +384,7 @@ export default function TicketDetailsPage() {
                     {canReview && (
                         <>
                             <div className="ticket-summary-actions">
-                                <button type="button" className="plan-button" onClick={handleCloseTicket}>
+                                <button type="button" className="plan-button" onClick={handleCloseTicket} disabled={isBusy}>
                                     Закрыть тикет
                                 </button>
                             </div>
@@ -302,6 +395,8 @@ export default function TicketDetailsPage() {
                             </div>
                         </>
                     )}
+
+                    {actionError && <p className="plan-error" role="alert">{actionError}</p>}
                 </aside>
             </div>
 
@@ -337,7 +432,9 @@ export default function TicketDetailsPage() {
                             aria-describedby={planErrors.assignee ? 'plan-assignee-error' : undefined}
                         >
                             <option value="" disabled>Выберите разработчика</option>
-                            <option value={demoDeveloperName}>{demoDeveloperName}</option>
+                            {developers.map((developer) => (
+                                <option key={developer.id} value={developer.id}>{developer.name}</option>
+                            ))}
                         </select>
                         {planErrors.assignee && (
                             <p id="plan-assignee-error" className="plan-error">
@@ -365,11 +462,13 @@ export default function TicketDetailsPage() {
                         )}
                     </div>
 
+                    {planError && <p className="plan-error" role="alert">{planError}</p>}
+
                     <div className="plan-dialog-actions">
                         <button type="button" className="plan-button" onClick={() => planDialogRef.current.close()}>
                             Отмена
                         </button>
-                        <button type="submit" className="plan-button plan-button-primary">
+                        <button type="submit" className="plan-button plan-button-primary" disabled={isBusy}>
                             Сохранить
                         </button>
                     </div>
@@ -402,7 +501,7 @@ export default function TicketDetailsPage() {
                             Отмена
                         </button>
 
-                        <button type="submit" className="plan-button plan-button-primary">
+                        <button type="submit" className="plan-button plan-button-primary" disabled={isBusy}>
                             Сохранить
                         </button>
                     </div>
@@ -431,7 +530,7 @@ export default function TicketDetailsPage() {
                         <button type="button" className="plan-button" onClick={() => reviewDialogRef.current.close()}>
                             Отмена
                         </button>
-                        <button type="submit" className="plan-button plan-button-primary">
+                        <button type="submit" className="plan-button plan-button-primary" disabled={isBusy}>
                             Вернуть на доработку
                         </button>
                     </div>
