@@ -223,9 +223,15 @@ export default function TicketsPage() {
                         </thead>
                         <tbody>
                             {tickets.map((ticket) => (
-                                <tr key={ticket.id}>
+                                <tr
+                                    key={ticket.id}
+                                    className="ticket-row"
+                                    onClick={() => navigate(`/tickets/${ticket.id}`)}
+                                >
                                     <td>
-                                        <Link to={`/tickets/${ticket.id}`}>BUG-{String(ticket.id).padStart(2, '0')}</Link>
+                                        <Link to={`/tickets/${ticket.id}`} onClick={(event) => event.stopPropagation()}>
+                                            BUG-{String(ticket.id).padStart(2, '0')}
+                                        </Link>
                                     </td>
                                     <td>{ticket.title}</td>
                                     <td>{ticket.softwareName}</td>

@@ -855,3 +855,7 @@ body {
 .members-add select {
   flex: 1;
 }
+
+.ticket-row {
+  cursor: pointer;
+}
