@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router'
+import { useCallback, useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
 import AuthProvider from './auth/AuthProvider.jsx'
 import { useAuth } from './auth/useAuth.js'
 import LoginPage from './pages/LoginPage.jsx'
@@ -6,9 +7,25 @@ import SoftwarePage from './pages/SoftwarePage.jsx'
 import TicketsPage from './pages/TicketsPage.jsx'
 import TicketFormPage from './pages/TicketFormPage.jsx'
 import TicketDetailsPage from './pages/TicketDetailsPage.jsx'
+import NotificationsPage from './pages/NotificationsPage.jsx'
+import { getUnreadCount } from './api/notifications.js'
 
 function AppContent() {
   const { user, logout } = useAuth()
+  const location = useLocation()
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  const refreshUnread = useCallback(() => {
+    getUnreadCount()
+      .then((data) => setUnreadCount(data.count))
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    if (user) {
+      refreshUnread()
+    }
+  }, [user, location.pathname, refreshUnread])
 
   if (!user) {
     return (
@@ -27,7 +44,10 @@ function AppContent() {
         <nav className="sidebar-nav" aria-label="Разделы приложения">
           <NavLink to="/software">ПО</NavLink>
           <NavLink to="/tickets">Тикеты</NavLink>
-          <NavLink to="/notifications">Уведомления</NavLink>
+          <NavLink to="/notifications" className="sidebar-link-with-badge">
+            Уведомления
+            {unreadCount > 0 && <span className="sidebar-badge">{unreadCount}</span>}
+          </NavLink>
         </nav>
 
         <div className="sidebar-user">
@@ -47,7 +67,7 @@ function AppContent() {
           <Route path="/tickets" element={<TicketsPage />} />
           <Route path="/tickets/new" element={<TicketFormPage />} />
           <Route path="/tickets/:ticketId" element={<TicketDetailsPage />} />
-          <Route path="/notifications" element={<h1>Уведомления</h1>} />
+          <Route path="/notifications" element={<NotificationsPage onUnreadChange={refreshUnread} />} />
           <Route path="*" element={<h1>Страница не найдена</h1>} />
         </Routes>
       </main>

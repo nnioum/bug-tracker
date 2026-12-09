@@ -726,3 +726,59 @@ body {
   text-align: left;
   cursor: pointer;
 }
+
+.sidebar-nav a.sidebar-link-with-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sidebar-badge {
+  min-width: 22px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background-color: #111827;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.notification-row {
+  cursor: pointer;
+}
+
+.notification-row:hover {
+  background-color: #f9fafb;
+}
+
+.notification-unread,
+.notification-unread:hover {
+  background-color: #f0f1f3;
+}
+
+.software-table.notifications-table th:nth-child(1) {
+  width: 10%;
+}
+
+.software-table.notifications-table th:nth-child(2) {
+  width: 30%;
+}
+
+.software-table.notifications-table th:nth-child(3) {
+  width: 30%;
+}
+
+.software-table.notifications-table th:nth-child(4) {
+  width: 15%;
+}
+
+.software-table.notifications-table th:nth-child(5) {
+  width: 15%;
+}
+
+.row-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
