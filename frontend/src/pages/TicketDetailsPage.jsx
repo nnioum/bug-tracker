@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import {
     closeTicket,
+    deleteTicket,
     downloadAttachment,
     fixTicket,
     getTicket,
@@ -35,6 +36,7 @@ export default function TicketDetailsPage() {
 
 function TicketDetails({ ticketId }) {
     const { user } = useAuth()
+    const navigate = useNavigate()
 
     const [ticket, setTicket] = useState(null)
     const [status, setStatus] = useState('loading')
@@ -53,6 +55,8 @@ function TicketDetails({ ticketId }) {
     const fixDialogRef = useRef(null)
     const reviewDialogRef = useRef(null)
     const [reviewError, setReviewError] = useState('')
+    const deleteDialogRef = useRef(null)
+    const [deleteError, setDeleteError] = useState('')
 
     useEffect(() => {
         let ignore = false
@@ -121,6 +125,8 @@ function TicketDetails({ ticketId }) {
     const canStart = isAssignee && ['Planned', 'Rework'].includes(ticket.status)
     const canFix = isAssignee && ticket.status === 'InProgress'
     const canReview = user?.role === 'Tester' && ticket.status === 'InReview'
+    const canEdit = user?.id === ticket.createdById && ticket.status === 'New'
+    const canDelete = user?.role === 'Tester' && ticket.status === 'New'
 
     const formattedDeadline = ticket.deadline ? ticket.deadline.split('-').reverse().join('.') : '—'
 
@@ -273,6 +279,24 @@ function TicketDetails({ ticketId }) {
         }
     }
 
+    function openDeleteDialog() {
+        setDeleteError('')
+        deleteDialogRef.current.showModal()
+    }
+
+    async function handleDeleteTicket() {
+        setIsBusy(true)
+        setDeleteError('')
+
+        try {
+            await deleteTicket(ticket.id)
+            navigate('/tickets')
+        } catch (error) {
+            setDeleteError(error.message)
+            setIsBusy(false)
+        }
+    }
+
     function handleCloseTicket() {
         runAction(() => closeTicket(ticket.id), setActionError)
     }
@@ -293,8 +317,12 @@ function TicketDetails({ ticketId }) {
                 <h1>Тикет BUG-{String(ticket.id).padStart(2, '0')}</h1>
 
                 <div className="ticket-card-actions">
-                    <button type="button" disabled>Редактировать</button>
-                    <button type="button" className="ticket-delete" disabled>Удалить</button>
+                    {canEdit && (
+                        <button type="button" onClick={() => navigate(`/tickets/${ticket.id}/edit`)}>Редактировать</button>
+                    )}
+                    {canDelete && (
+                        <button type="button" className="ticket-delete" onClick={openDeleteDialog}>Удалить</button>
+                    )}
                 </div>
             </header>
 
@@ -535,6 +563,26 @@ function TicketDetails({ ticketId }) {
                         </button>
                     </div>
                 </form>
+            </dialog>
+            
+            <dialog ref={deleteDialogRef} className="plan-dialog" aria-labelledby="delete-dialog-title">
+                <h2 id="delete-dialog-title">Удалить тикет?</h2>
+
+                <p className="dialog-text">
+                    Тикет BUG-{String(ticket.id).padStart(2, '0')} «{ticket.title}» будет удалён вместе с вложениями.
+                    Это действие нельзя отменить.
+                </p>
+
+                {deleteError && <p className="plan-error" role="alert">{deleteError}</p>}
+
+                <div className="plan-dialog-actions">
+                    <button type="button" className="plan-button" onClick={() => deleteDialogRef.current.close()}>
+                        Отмена
+                    </button>
+                    <button type="button" className="plan-button plan-button-danger" onClick={handleDeleteTicket} disabled={isBusy}>
+                        Удалить
+                    </button>
+                </div>
             </dialog>
         </article>
     )

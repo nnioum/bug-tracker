@@ -57,3 +57,11 @@ export function closeTicket(id) {
 export function downloadAttachment(attachment) {
     return downloadFile(`/api/attachments/${attachment.id}`, attachment.fileName)
 }
+
+export function updateTicket(id, values) {
+    return request(`/api/tickets/${id}`, { method: 'PUT', body: JSON.stringify(values) })
+}
+
+export function deleteTicket(id) {
+    return request(`/api/tickets/${id}`, { method: 'DELETE' })
+}

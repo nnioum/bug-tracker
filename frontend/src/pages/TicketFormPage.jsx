@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { getSoftwareList } from '../api/software.js'
-import { createTicket, uploadAttachment } from '../api/tickets.js'
+import { createTicket, getTicket, updateTicket, uploadAttachment } from '../api/tickets.js'
+import { useAuth } from '../auth/useAuth.js'
 
 const priorityLabels = {
     High: 'Высокий',
@@ -33,6 +34,9 @@ function formatSize(bytes) {
 
 export default function TicketFormPage() {
     const navigate = useNavigate()
+    const { ticketId: editId } = useParams()
+    const isEdit = Boolean(editId)
+    const { user } = useAuth()
     const fileInputRef = useRef(null)
 
     const [softwareList, setSoftwareList] = useState([])
@@ -51,24 +55,51 @@ export default function TicketFormPage() {
     useEffect(() => {
         let ignore = false
 
-        getSoftwareList()
-            .then((items) => {
-                if (ignore) {
-                    return
-                }
-                setSoftwareList(items)
-                setSoftwareStatus('ready')
-            })
-            .catch(() => {
-                if (!ignore) {
-                    setSoftwareStatus('error')
-                }
-            })
+        if (isEdit) {
+            getTicket(editId)
+                .then((ticket) => {
+                    if (ignore) {
+                        return
+                    }
+                    if (ticket.createdById !== user.id || ticket.status !== 'New') {
+                        setSoftwareStatus('forbidden')
+                        return
+                    }
+                    setSoftwareList([{ id: ticket.softwareId, name: ticket.softwareName }])
+                    setForm({
+                        softwareId: String(ticket.softwareId),
+                        priority: ticket.priority,
+                        title: ticket.title,
+                        description: ticket.description,
+                        stepsToReproduce: ticket.stepsToReproduce || '',
+                    })
+                    setSoftwareStatus('ready')
+                })
+                .catch((error) => {
+                    if (!ignore) {
+                        setSoftwareStatus(error.status === 404 || error.status === 400 ? 'forbidden' : 'error')
+                    }
+                })
+        } else {
+            getSoftwareList()
+                .then((items) => {
+                    if (ignore) {
+                        return
+                    }
+                    setSoftwareList(items)
+                    setSoftwareStatus('ready')
+                })
+                .catch(() => {
+                    if (!ignore) {
+                        setSoftwareStatus('error')
+                    }
+                })
+        }
 
         return () => {
             ignore = true
         }
-    }, [reloadKey])
+    }, [isEdit, editId, user.id, reloadKey])
 
     function retryLoad() {
         setSoftwareStatus('loading')
@@ -146,6 +177,22 @@ export default function TicketFormPage() {
         setFormError('')
         setIsSaving(true)
 
+        if (isEdit) {
+            try {
+                await updateTicket(editId, {
+                    title: values.title,
+                    description: values.description,
+                    stepsToReproduce: values.stepsToReproduce,
+                    priority: values.priority,
+                })
+                navigate(`/tickets/${editId}`)
+            } catch (error) {
+                setFormError(error.message)
+                setIsSaving(false)
+            }
+            return
+        }
+
         try {
             let ticketId = createdId
 
@@ -180,7 +227,7 @@ export default function TicketFormPage() {
 
     return (
         <>
-            <h1>Новый тикет</h1>
+            <h1>{isEdit ? `Редактирование тикета BUG-${String(editId).padStart(2, '0')}` : 'Новый тикет'}</h1>
 
             {softwareStatus === 'loading' && (
                 <div className="software-empty">
@@ -188,9 +235,16 @@ export default function TicketFormPage() {
                 </div>
             )}
 
+            {softwareStatus === 'forbidden' && (
+                <div className="software-empty">
+                    <p>Редактировать этот тикет нельзя</p>
+                    <p>Тикет можно редактировать только автору и только пока он в статусе «Новый»</p>
+                </div>
+            )}
+
             {softwareStatus === 'error' && (
                 <div className="software-empty">
-                    <p>Не удалось загрузить список ПО</p>
+                    <p>{isEdit ? 'Не удалось загрузить тикет' : 'Не удалось загрузить список ПО'}</p>
                     <button type="button" className="plan-button" onClick={retryLoad}>
                         Повторить
                     </button>
@@ -215,6 +269,7 @@ export default function TicketFormPage() {
                                     name="softwareId"
                                     value={form.softwareId}
                                     onChange={changeField}
+                                    disabled={isEdit}
                                     aria-invalid={Boolean(errors.softwareId)}
                                 >
                                     <option value="">Выберите ПО</option>
@@ -282,55 +337,57 @@ export default function TicketFormPage() {
                         </div>
                     </fieldset>
 
-                    <div className="plan-field">
-                        <label htmlFor="ticket-files">Логи и скриншоты</label>
-                        <div
-                            className={isDragging ? 'file-drop file-drop-active' : 'file-drop'}
-                            onDragOver={(event) => {
-                                event.preventDefault()
-                                setIsDragging(true)
-                            }}
-                            onDragLeave={() => setIsDragging(false)}
-                            onDrop={dropFiles}
-                            onClick={() => fileInputRef.current.click()}
-                        >
-                            Перетащите файлы сюда или выберите на компьютере
-                        </div>
-                        <input
-                            id="ticket-files"
-                            ref={fileInputRef}
-                            className="file-input"
-                            type="file"
-                            multiple
-                            accept={allowedExtensions.join(',')}
-                            onChange={chooseFiles}
-                        />
-                        {fileError && <p className="plan-error">{fileError}</p>}
+                    {!isEdit && (
+                        <div className="plan-field">
+                            <label htmlFor="ticket-files">Логи и скриншоты</label>
+                            <div
+                                className={isDragging ? 'file-drop file-drop-active' : 'file-drop'}
+                                onDragOver={(event) => {
+                                    event.preventDefault()
+                                    setIsDragging(true)
+                                }}
+                                onDragLeave={() => setIsDragging(false)}
+                                onDrop={dropFiles}
+                                onClick={() => fileInputRef.current.click()}
+                            >
+                                Перетащите файлы сюда или выберите на компьютере
+                            </div>
+                            <input
+                                id="ticket-files"
+                                ref={fileInputRef}
+                                className="file-input"
+                                type="file"
+                                multiple
+                                accept={allowedExtensions.join(',')}
+                                onChange={chooseFiles}
+                            />
+                            {fileError && <p className="plan-error">{fileError}</p>}
 
-                        {files.length > 0 && (
-                            <ul className="file-list">
-                                {files.map((file, index) => (
-                                    <li key={`${file.name}-${index}`} className="file-list-item">
-                                        <span>
-                                            {file.name} ({formatSize(file.size)})
-                                        </span>
-                                        <button type="button" className="row-button" onClick={() => removeFile(index)}>
-                                            Убрать
-                                        </button>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </div>
+                            {files.length > 0 && (
+                                <ul className="file-list">
+                                    {files.map((file, index) => (
+                                        <li key={`${file.name}-${index}`} className="file-list-item">
+                                            <span>
+                                                {file.name} ({formatSize(file.size)})
+                                            </span>
+                                            <button type="button" className="row-button" onClick={() => removeFile(index)}>
+                                                Убрать
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                    )}
 
                     {formError && <p className="plan-error">{formError}</p>}
 
                     <div className="plan-dialog-actions">
-                        <button type="button" className="plan-button" onClick={() => navigate('/tickets')}>
+                        <button type="button" className="plan-button" onClick={() => navigate(isEdit ? `/tickets/${editId}` : '/tickets')}>
                             Отмена
                         </button>
                         <button type="submit" className="plan-button plan-button-primary" disabled={isSaving}>
-                            {isSaving ? 'Создаём…' : 'Создать тикет'}
+                            {isEdit ? (isSaving ? 'Сохраняем…' : 'Сохранить') : isSaving ? 'Создаём…' : 'Создать тикет'}
                         </button>
                     </div>
                 </form>

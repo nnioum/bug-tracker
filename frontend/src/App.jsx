@@ -66,6 +66,7 @@ function AppContent() {
           <Route path="/software" element={<SoftwarePage />} />
           <Route path="/tickets" element={<TicketsPage />} />
           <Route path="/tickets/new" element={<TicketFormPage />} />
+          <Route path="/tickets/:ticketId/edit" element={<TicketFormPage />} />
           <Route path="/tickets/:ticketId" element={<TicketDetailsPage />} />
           <Route path="/notifications" element={<NotificationsPage onUnreadChange={refreshUnread} />} />
           <Route path="*" element={<h1>Страница не найдена</h1>} />
