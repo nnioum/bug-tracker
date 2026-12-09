@@ -64,3 +64,28 @@ export async function request(path, options = {}) {
 
     return response.json()
 }
+
+export async function downloadFile(path, fileName) {
+    const token = getToken()
+    let response
+
+    try {
+        response = await fetch(`${API_URL}${path}`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+        })
+    } catch {
+        throw new Error('Не удалось связаться с сервером')
+    }
+
+    if (!response.ok) {
+        throw new Error(await readErrorMessage(response))
+    }
+
+    const blob = await response.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileName
+    link.click()
+    URL.revokeObjectURL(url)
+}
