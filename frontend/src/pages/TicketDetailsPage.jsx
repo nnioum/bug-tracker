@@ -10,7 +10,7 @@ import {
     returnTicket,
     startTicket,
 } from '../api/tickets.js'
-import { getDevelopers } from '../api/users.js'
+import { getMembers } from '../api/software.js'
 import { useAuth } from '../auth/useAuth.js'
 
 const statusLabels = {
@@ -177,8 +177,14 @@ function TicketDetails({ ticketId }) {
         planFormRef.current.reset()
         planDialogRef.current.showModal()
 
-        getDevelopers()
-            .then(setDevelopers)
+        getMembers(ticket.softwareId)
+            .then((members) => {
+                setDevelopers(
+                    members
+                        .filter((member) => member.role === 'Developer')
+                        .map((member) => ({ id: member.userId, name: member.name })),
+                )
+            })
             .catch((error) => setPlanError(error.message))
     }
 

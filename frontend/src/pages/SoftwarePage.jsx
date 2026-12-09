@@ -1,9 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { createSoftware, deleteSoftware, getSoftwareList, updateSoftware } from '../api/software.js'
+import {
+    addMember,
+    createSoftware,
+    deleteSoftware,
+    getMembers,
+    getSoftwareList,
+    removeMember,
+    updateSoftware,
+} from '../api/software.js'
+import { getUsers } from '../api/users.js'
 import { useAuth } from '../auth/useAuth.js'
 
 const emptyForm = { name: '', version: '', repositoryUrl: '', description: '' }
 const urlPattern = /^https?:\/\/\S+\.\S+$/
+
+const roleLabels = {
+    TeamLead: 'Тимлид',
+    Tester: 'Тестировщик',
+    Developer: 'Разработчик',
+}
 
 export default function SoftwarePage() {
     const { user } = useAuth()
@@ -24,7 +39,16 @@ export default function SoftwarePage() {
     const [deleteError, setDeleteError] = useState('')
     const [isDeleting, setIsDeleting] = useState(false)
 
+    const [membersItem, setMembersItem] = useState(null)
+    const [members, setMembers] = useState([])
+    const [allUsers, setAllUsers] = useState([])
+    const [membersStatus, setMembersStatus] = useState('loading')
+    const [membersError, setMembersError] = useState('')
+    const [newMemberId, setNewMemberId] = useState('')
+    const [isMembersBusy, setIsMembersBusy] = useState(false)
+
     const formDialogRef = useRef(null)
+    const membersDialogRef = useRef(null)
     const deleteDialogRef = useRef(null)
 
     useEffect(() => {
@@ -155,6 +179,62 @@ export default function SoftwarePage() {
         }
     }
 
+    function openMembersDialog(item) {
+        setMembersItem(item)
+        setMembers([])
+        setMembersStatus('loading')
+        setMembersError('')
+        setNewMemberId('')
+        membersDialogRef.current.showModal()
+
+        Promise.all([getMembers(item.id), getUsers()])
+            .then(([memberList, userList]) => {
+                setMembers(memberList)
+                setAllUsers(userList)
+                setMembersStatus('ready')
+            })
+            .catch((error) => {
+                setMembersError(error.message)
+                setMembersStatus('error')
+            })
+    }
+
+    async function handleAddMember() {
+        if (!newMemberId) {
+            setMembersError('Выберите пользователя')
+            return
+        }
+
+        setIsMembersBusy(true)
+        setMembersError('')
+
+        try {
+            const member = await addMember(membersItem.id, Number(newMemberId))
+            setMembers([...members, member])
+            setNewMemberId('')
+        } catch (error) {
+            setMembersError(error.message)
+        } finally {
+            setIsMembersBusy(false)
+        }
+    }
+
+    async function handleRemoveMember(member) {
+        setIsMembersBusy(true)
+        setMembersError('')
+
+        try {
+            await removeMember(membersItem.id, member.userId)
+            setMembers(members.filter((item) => item.userId !== member.userId))
+        } catch (error) {
+            setMembersError(error.message)
+        } finally {
+            setIsMembersBusy(false)
+        }
+    }
+
+    const availableUsers = allUsers.filter((item) => !members.some((member) => member.userId === item.id))
+
     return (
         <>
             <div className="page-header">
@@ -218,6 +298,9 @@ export default function SoftwarePage() {
                                     {isTeamLead && (
                                         <td className="software-actions-cell">
                                             <div className="row-actions">
+                                                <button type="button" className="row-button" onClick={() => openMembersDialog(item)}>
+                                                    Участники
+                                                </button>
                                                 <button type="button" className="row-button" onClick={() => openEditDialog(item)}>
                                                     Изменить
                                                 </button>
@@ -307,6 +390,63 @@ export default function SoftwarePage() {
                         </button>
                     </div>
                 </form>
+            </dialog>
+
+            <dialog ref={membersDialogRef} className="plan-dialog" aria-labelledby="members-dialog-title">
+                <h2 id="members-dialog-title">Участники ПО «{membersItem?.name}»</h2>
+
+                {membersStatus === 'loading' && <p className="dialog-text">Загрузка…</p>}
+
+                {membersStatus === 'ready' && (
+                    <>
+                        <ul className="members-list">
+                            {members.map((member) => (
+                                <li key={member.userId} className="members-item">
+                                    <span>
+                                        {member.name} <span className="members-role">· {roleLabels[member.role]}</span>
+                                    </span>
+                                    <button
+                                        type="button"
+                                        className="row-button row-button-danger"
+                                        onClick={() => handleRemoveMember(member)}
+                                        disabled={isMembersBusy}
+                                    >
+                                        Убрать
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+
+                        <div className="plan-field">
+                            <label htmlFor="members-new">Добавить участника</label>
+                            <div className="members-add">
+                                <select
+                                    id="members-new"
+                                    value={newMemberId}
+                                    onChange={(event) => setNewMemberId(event.target.value)}
+                                >
+                                    <option value="">Выберите пользователя</option>
+                                    {availableUsers.map((item) => (
+                                        <option key={item.id} value={item.id}>
+                                            {item.name} ({roleLabels[item.role]})
+                                        </option>
+                                    ))}
+                                </select>
+                                <button type="button" className="plan-button" onClick={handleAddMember} disabled={isMembersBusy}>
+                                    Добавить
+                                </button>
+                            </div>
+                        </div>
+                    </>
+                )}
+
+                {membersError && <p className="plan-error" role="alert">{membersError}</p>}
+
+                <div className="plan-dialog-actions">
+                    <button type="button" className="plan-button" onClick={() => membersDialogRef.current.close()}>
+                        Закрыть
+                    </button>
+                </div>
             </dialog>
 
             <dialog ref={deleteDialogRef} className="plan-dialog" aria-labelledby="software-delete-title">

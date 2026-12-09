@@ -15,3 +15,15 @@ export function updateSoftware(id, values) {
 export function deleteSoftware(id) {
     return request(`/api/software/${id}`, { method: 'DELETE' })
 }
+
+export function getMembers(id) {
+    return request(`/api/software/${id}/members`)
+}
+
+export function addMember(id, userId) {
+    return request(`/api/software/${id}/members`, { method: 'POST', body: JSON.stringify({ userId }) })
+}
+
+export function removeMember(id, userId) {
+    return request(`/api/software/${id}/members/${userId}`, { method: 'DELETE' })
+}

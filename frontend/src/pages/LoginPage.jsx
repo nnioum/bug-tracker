@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
 
 export default function LoginPage() {
@@ -59,6 +60,9 @@ export default function LoginPage() {
                 <button className="login-button" type="submit" disabled={isSubmitting}>
                     {isSubmitting ? 'Входим…' : 'Войти'}
                 </button>
+                <p className="login-switch">
+                    Нет аккаунта? <Link to="/register">Зарегистрироваться</Link>
+                </p>
             </form>
         </div>
     )
